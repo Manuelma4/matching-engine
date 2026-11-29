@@ -17,7 +17,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
+#include <stdexcept>
 #include <memory>
 #include <optional>
 #include <string>
@@ -29,6 +29,7 @@
 #include "itch/replay.hpp"
 #include "me/book.hpp"
 #include "workloads.hpp"
+#include "cli.hpp"
 
 namespace {
 
@@ -197,18 +198,27 @@ int main(int argc, char** argv) {
     std::size_t ops_per_venue = 1'000'000;
     std::uint64_t seed = 42;
     std::string out_path;
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view arg = argv[i];
-        if (arg == "--ops" && i + 1 < argc) {
-            ops_per_venue = std::strtoull(argv[++i], nullptr, 10);
-        } else if (arg == "--seed" && i + 1 < argc) {
-            seed = std::strtoull(argv[++i], nullptr, 10);
-        } else if (arg == "--out" && i + 1 < argc) {
-            out_path = argv[++i];
-        } else {
-            std::fprintf(stderr, "usage: itch_loopback [--ops N] [--seed N] [--out file]\n");
-            return 2;
+    try {
+        for (int i = 1; i < argc; ++i) {
+            const std::string_view arg = argv[i];
+            if (arg != "--ops" && arg != "--seed" && arg != "--out") {
+                throw std::invalid_argument("unknown option: " + std::string(arg));
+            }
+            if (++i == argc) {
+                throw std::invalid_argument(std::string(arg) + ": missing value");
+            }
+            if (arg == "--ops") {
+                ops_per_venue = itch::tools::number<std::size_t>(arg, argv[i], true);
+            } else if (arg == "--seed") {
+                seed = itch::tools::number<std::uint64_t>(arg, argv[i], true);
+            } else {
+                out_path = argv[i];
+            }
         }
+    } catch (const std::invalid_argument& error) {
+        std::fprintf(stderr, "itch_loopback: %s\nusage: itch_loopback [--ops N] [--seed N] [--out file]\n",
+                     error.what());
+        return 2;
     }
 
     const me::BookConfig engine_cfg{1u << 19, 1, 16};
