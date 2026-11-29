@@ -127,6 +127,18 @@ ctest --test-dir build-checks --output-on-failure
 These two checks cover level volume and order priority, and the first 105,000
 generated inputs per regime at seed 42. They do not run the benchmark.
 
+With both test and feed-handler builds enabled, CTest also registers a small
+synthetic ITCH replay. It compares the best bid and ask after each engine
+operation, then compares the full reconstructed books and checks for replay
+anomalies. It uses 200 operations per synthetic stock at seed 42 and reads
+no market-data files.
+
+```bash
+cmake -S . -B build-replay-check -DME_BUILD_TESTS=ON -DME_BUILD_FEED_HANDLER=ON -DME_BUILD_BENCH=OFF
+cmake --build build-replay-check --target itch_loopback --parallel 2
+ctest --test-dir build-replay-check -R '^me_itch_loopback$' --output-on-failure
+```
+
 ## Build and reproduce
 
 Requires CMake 3.21+ and a C++20 compiler; no third-party dependencies.

@@ -54,4 +54,7 @@ endif()
 # Reuse this checkout's shared primitives and workloads in the feed replica.
 if(ME_BUILD_FEED_HANDLER)
   add_subdirectory(feed-handler)
+  if(ME_BUILD_TESTS)
+    add_test(NAME me_itch_loopback COMMAND itch_loopback --ops 200 --seed 42)
+  endif()
 endif()
