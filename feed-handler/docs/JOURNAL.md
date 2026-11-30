@@ -166,6 +166,9 @@ test -f "$source_file" && test -x "$replay_tool"
 
 Run either reproduction below in the same shell once the preflight succeeds.
 Each creates a fresh directory under the ignored `out/` directory.
+For the validator, omit `--report` to write `evidence.json` in the new output
+directory. A custom report needs an existing parent directory or one created
+by `--output`.
 
 ### Manual comparison
 

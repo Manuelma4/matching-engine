@@ -139,8 +139,13 @@ def main():
     if not source.is_file() or not tool.is_file() or args.output.exists() or (args.report and args.report.exists()):
         parser.error("input/tool must exist and output/report must be fresh")
     output = args.output.resolve()
-    output.mkdir(parents=True)
     report_path = args.report.resolve() if args.report else output / "evidence.json"
+    output_directories = (output, *output.parents)
+    if report_path in output_directories or (
+        report_path.parent not in output_directories and not report_path.parent.is_dir()
+    ):
+        parser.error("--report must name a file in an existing directory or one created by --output")
+    output.mkdir(parents=True)
     root = Path(__file__).resolve().parent.parent
     files = (git(root, "ls-files", "--cached", "--others", "--exclude-standard") or "").splitlines()
     source_hashes = {name: sha256(root / name) for name in sorted(files)
