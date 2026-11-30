@@ -131,8 +131,8 @@ def main():
     parser.add_argument("--checkpoint-every", type=int, default=10_000_000)
     parser.add_argument("--max-orders", type=int, default=1 << 22)
     args = parser.parse_args()
-    if args.checkpoint_every <= 0 or not 0 < args.max_orders <= 0xffffffff:
-        parser.error("positive checkpoint spacing and uint32 order capacity required")
+    if not 0 < args.checkpoint_every < (1 << 64) or not 0 < args.max_orders <= 0xffffffff:
+        parser.error("positive uint64 checkpoint spacing and uint32 order capacity required")
     if args.expected_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
         parser.error("expected SHA-256 must be 64 lower-case hexadecimal characters")
     source, tool = args.input.resolve(), args.replay_tool.resolve()
