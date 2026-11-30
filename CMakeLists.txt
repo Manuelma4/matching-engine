@@ -58,5 +58,10 @@ if(ME_BUILD_FEED_HANDLER)
     add_test(NAME me_itch_loopback COMMAND itch_loopback --ops 200 --seed 42)
     add_test(NAME me_itch_loopback_invalid_count COMMAND itch_loopback --ops 2junk)
     set_tests_properties(me_itch_loopback_invalid_count PROPERTIES WILL_FAIL TRUE)
+    add_test(NAME me_itch_census_counts
+      COMMAND ${CMAKE_COMMAND}
+        "-DCENSUS=$<TARGET_FILE:itch_census>"
+        "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/itch-census"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_itch_census.cmake")
   endif()
 endif()

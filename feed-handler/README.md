@@ -111,6 +111,16 @@ reports order lifecycle counters and a final-state hash, and returns a failing e
 when its validation criteria are not met. Reading from stdin keeps decompression outside
 the C++ library. Use `pipefail` so a gzip error also fails a shell pipeline.
 
+From the combined checkout, the opt-in census check covers a valid generated
+System Event and a length mismatch through both file and stdin input. It
+requires no market-data files.
+
+```bash
+cmake -S . -B build-census-check -DME_BUILD_TESTS=ON -DME_BUILD_FEED_HANDLER=ON -DME_BUILD_BENCH=OFF
+cmake --build build-census-check --target itch_census --parallel 2
+ctest --test-dir build-census-check -R '^me_itch_census_counts$' --output-on-failure
+```
+
 ## Validation
 
 The engine loopback compares best price, total quantity and order count on both sides
