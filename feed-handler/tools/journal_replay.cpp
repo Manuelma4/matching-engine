@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
             else if (!positional && (arg == "--checkpoint-every" || arg == "--max-orders" ||
                                      arg == "--checkpoints")) {
                 if (++i == argc) throw std::invalid_argument(std::string(arg) + ": missing value");
-                if (arg == "--checkpoints") checkpoints_path = argv[i];
+                if (arg == "--checkpoints") checkpoints_path = itch::tools::output_path(arg, argv[i]);
                 else if (arg == "--checkpoint-every") {
                     checkpoint_every = itch::tools::number<std::uint64_t>(arg, argv[i]);
                 } else {

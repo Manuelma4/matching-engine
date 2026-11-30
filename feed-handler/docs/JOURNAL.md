@@ -144,6 +144,8 @@ or side/locate anomalies, no records after session end, system `C` and zero fina
 orders. `--allow-partial` explicitly relaxes the last two requirements; it does not
 permit corruption or reconstruction anomalies. Checkpoint output must be fresh and
 write/close failures are fatal. A partial checkpoint file is not success evidence.
+Use an explicit relative path such as `--checkpoints ./--day.csv` for a filename
+that starts with `--`.
 
 ## Reproduction
 

@@ -64,5 +64,11 @@ if(ME_BUILD_FEED_HANDLER)
         "-DCENSUS=$<TARGET_FILE:itch_census>"
         "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/itch-census"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_itch_census.cmake")
+    add_test(NAME me_itch_report_output_paths
+      COMMAND ${CMAKE_COMMAND}
+        "-DJOURNAL=$<TARGET_FILE:itch_journal_replay>"
+        "-DSNAPSHOTS=$<TARGET_FILE:itch_snapshots>"
+        "-DFEED=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/itch-census/valid-frame.bin"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_itch_report_output_paths.cmake")
   endif()
 endif()

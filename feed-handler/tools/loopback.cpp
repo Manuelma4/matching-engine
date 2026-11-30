@@ -212,11 +212,7 @@ int main(int argc, char** argv) {
             } else if (arg == "--seed") {
                 seed = itch::tools::number<std::uint64_t>(arg, argv[i], true);
             } else {
-                const std::string_view value = argv[i];
-                if (value.empty() || value.starts_with("--")) {
-                    throw std::invalid_argument("--out: expected a file path (use ./ for a name starting with --)");
-                }
-                out_path = value;
+                out_path = itch::tools::output_path(arg, argv[i]);
             }
         }
     } catch (const std::invalid_argument& error) {

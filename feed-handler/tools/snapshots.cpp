@@ -71,8 +71,8 @@ int main(int argc, char** argv) {
                        arg == "--max-orders" || arg == "--input")) {
                 if (++i == argc) throw std::invalid_argument(std::string(arg) + ": missing value");
                 if (arg == "--symbol") symbol = argv[i];
-                else if (arg == "--out" || arg == "--output") csv_path = argv[i];
-                else if (arg == "--summary") summary_path = argv[i];
+                else if (arg == "--out" || arg == "--output") csv_path = itch::tools::output_path(arg, argv[i]);
+                else if (arg == "--summary") summary_path = itch::tools::output_path(arg, argv[i]);
                 else if (arg == "--input") {
                     if (!path.empty()) throw std::invalid_argument("input specified more than once");
                     path = argv[i];
