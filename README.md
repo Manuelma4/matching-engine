@@ -133,7 +133,8 @@ operation, then compares the full reconstructed books and checks for replay
 anomalies. It uses 200 operations per synthetic stock at seed 42 and reads
 no market-data files. CTest also checks that a malformed operation count is
 rejected. The loopback tool accepts whole non-negative integers for `--ops` and
-`--seed` and returns status 2 for invalid numeric input.
+`--seed` and returns status 2 for invalid numeric input. When a feed filename
+starts with `--`, pass it as an explicit relative path such as `--out ./--day.itch`.
 
 ```bash
 cmake -S . -B build-replay-check -DME_BUILD_TESTS=ON -DME_BUILD_FEED_HANDLER=ON -DME_BUILD_BENCH=OFF

@@ -57,7 +57,8 @@ if(ME_BUILD_FEED_HANDLER)
   if(ME_BUILD_TESTS)
     add_test(NAME me_itch_loopback COMMAND itch_loopback --ops 200 --seed 42)
     add_test(NAME me_itch_loopback_invalid_count COMMAND itch_loopback --ops 2junk)
-    set_tests_properties(me_itch_loopback_invalid_count PROPERTIES WILL_FAIL TRUE)
+    add_test(NAME me_itch_loopback_missing_output COMMAND itch_loopback --ops 0 --out --seed)
+    set_tests_properties(me_itch_loopback_invalid_count me_itch_loopback_missing_output PROPERTIES WILL_FAIL TRUE)
     add_test(NAME me_itch_census_counts
       COMMAND ${CMAKE_COMMAND}
         "-DCENSUS=$<TARGET_FILE:itch_census>"
