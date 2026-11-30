@@ -103,7 +103,10 @@ left at the end. `--allow-partial` waives the last two requirements for excerpts
 synthetic loopbacks, which intentionally retain resting orders. It still rejects empty,
 truncated and anomalous input. The BinaryFILE zero-length end record is optional.
 
-`itch_census` validates framing and message lengths. `itch_replay` maintains the L3 book,
+`itch_census` validates framing and message lengths. Each table row reports the
+bytes actually read for that message type, including the two-byte length
+prefixes. The separate byte identity uses the expected ITCH lengths and the
+optional end marker. `itch_replay` maintains the L3 book,
 reports order lifecycle counters and a final-state hash, and returns a failing exit code
 when its validation criteria are not met. Reading from stdin keeps decompression outside
 the C++ library. Use `pipefail` so a gzip error also fails a shell pipeline.

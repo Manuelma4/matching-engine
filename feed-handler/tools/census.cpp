@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::array<std::uint64_t, 256> count{};
+    std::array<std::uint64_t, 256> frame_bytes{};
     std::uint64_t bad_length = 0;
     std::uint64_t messages = 0;
     std::uint64_t end_records = 0;
@@ -72,6 +73,7 @@ int main(int argc, char** argv) {
             }
             ++messages;
             ++count[m[0]];
+            frame_bytes[m[0]] += static_cast<std::uint64_t>(m.size()) + 2;
             const std::uint8_t expected = itch::kMessageLength[m[0]];
             if (expected != 0 && expected != m.size()) {
                 ++bad_length;
@@ -85,7 +87,7 @@ int main(int argc, char** argv) {
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 
     std::printf("%-4s %-28s %14s %16s\n", "type", "message", "count", "bytes");
-    std::uint64_t framed = 0;
+    std::uint64_t expected_bytes = 0;
     std::uint64_t unknown = 0;
     for (std::size_t t = 0; t < count.size(); ++t) {
         if (count[t] == 0) {
@@ -95,18 +97,17 @@ int main(int argc, char** argv) {
         if (len == 0) {
             unknown += count[t];
         }
-        const std::uint64_t bytes = count[t] * (len + 2u);
-        framed += bytes;
+        expected_bytes += count[t] * (len + 2u);
         std::printf("%-4c %-28s %14llu %16llu\n", static_cast<int>(t),
                     message_name(static_cast<unsigned char>(t)),
                     static_cast<unsigned long long>(count[t]),
-                    static_cast<unsigned long long>(bytes));
+                    static_cast<unsigned long long>(frame_bytes[t]));
     }
     std::printf("\nmessages     %llu\n", static_cast<unsigned long long>(messages));
     std::printf("file bytes   %zu\n", r.bytes);
     std::printf("identity     sum(count * (length + 2)) + end record = %llu  %s\n",
-                static_cast<unsigned long long>(framed + 2 * end_records),
-                framed + 2 * end_records == r.bytes && unknown == 0 ? "== file size" : "!= file size");
+                static_cast<unsigned long long>(expected_bytes + 2 * end_records),
+                expected_bytes + 2 * end_records == r.bytes && unknown == 0 ? "== file size" : "!= file size");
     std::printf("trailing     %zu bytes outside complete frames\n", r.bytes - r.consumed);
     std::printf("end record   %s\n", end_records > 0 ? "present" : "absent (allowed)");
     std::printf("after end    %llu records after session end\n",
@@ -116,6 +117,6 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(bad_length));
     std::printf("elapsed      %.3f s (%.1f M msg/s)\n", seconds,
                 static_cast<double>(messages) / seconds / 1e6);
-    return messages != 0 && framed + 2 * end_records == r.bytes && r.bytes == r.consumed &&
+    return messages != 0 && expected_bytes + 2 * end_records == r.bytes && r.bytes == r.consumed &&
                    unknown == 0 && bad_length == 0 && after_end == 0 ? 0 : 1;
 }
