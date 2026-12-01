@@ -691,11 +691,14 @@ def main(argv=None):
             "Displayed execution volume is not parent aggressor demand or empirical hypothetical fills",
             "Single shadow order, explicit cancellation assumptions, no counterfactual market response",
             "No monotonic relationship between latency and P&L is asserted"]}
-    report_requested = args.report.expanduser().absolute()
-    require(not os.path.lexists(report_requested), "aggregate report must be a fresh path, including no dangling symlink")
-    report_path = report_requested.resolve()
-    require(not os.path.lexists(report_path), "aggregate report must be a fresh path")
-    require(report_path.parent.is_dir(), "aggregate report parent directory must already exist")
+    try:
+        report_requested = args.report.expanduser().absolute()
+        require(not os.path.lexists(report_requested), "aggregate report must be a fresh path, including no dangling symlink")
+        report_path = report_requested.resolve()
+        require(not os.path.lexists(report_path), "aggregate report must be a fresh path")
+        require(report_path.parent.is_dir(), "aggregate report parent directory must already exist")
+    except (OSError, ValueError, RuntimeError) as error:
+        parser.error(str(error))
     protected = {}
     source_before = None
     try:

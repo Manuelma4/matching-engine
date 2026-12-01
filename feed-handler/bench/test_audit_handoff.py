@@ -1,0 +1,62 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+AUDITOR = Path(__file__).with_name("audit_handoff.py")
+
+
+class HandoffReportArguments(unittest.TestCase):
+    def run_auditor(self, report, root):
+        return subprocess.run(
+            [sys.executable, str(AUDITOR), "--window-evidence", str(root / "missing.json"),
+             "--projection-dir", str(root / "projections"), "--simulator", str(root / "simulator"),
+             "--output", str(root / "private"), "--report", str(report)],
+            capture_output=True, text=True, check=False,
+        )
+
+    def test_existing_reports_and_dangling_links_are_preserved(self):
+        for kind in ("file", "symlink"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                report = root / "report.json"
+                if kind == "file":
+                    report.write_bytes(b"previous aggregate")
+                else:
+                    report.symlink_to("missing-target")
+                result = self.run_auditor(report, root)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("aggregate report must be a fresh path", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertFalse((root / "private").exists())
+                if kind == "file":
+                    self.assertEqual(report.read_bytes(), b"previous aggregate")
+                else:
+                    self.assertEqual(report.readlink(), Path("missing-target"))
+                    self.assertFalse((root / "missing-target").exists())
+
+    def test_report_parent_has_to_exist(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "missing" / "report.json"
+            result = self.run_auditor(report, root)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("aggregate report parent directory must already exist", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertFalse(report.parent.exists())
+            self.assertFalse((root / "private").exists())
+
+    def test_audit_failure_still_writes_a_report_at_a_fresh_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "report.json"
+            result = self.run_auditor(report, root)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("Handoff audit failed", result.stderr)
+            content = json.loads(report.read_text())
+            self.assertFalse(content["passed"])
+            self.assertIn("missing.json", content["errors"][0])
+            self.assertFalse((root / "private").exists())
