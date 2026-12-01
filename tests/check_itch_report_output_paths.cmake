@@ -20,6 +20,16 @@ check_missing_path(--out "${SNAPSHOTS}"
 check_missing_path(--summary "${SNAPSHOTS}"
   --symbol TEST --max-orders 16 --output snapshot.csv --summary --strict "${FEED}")
 
+execute_process(COMMAND "${SNAPSHOTS}"
+  --symbol TEST --max-orders 16 --out duplicate.csv --summary ./duplicate.csv "${FEED}"
+  WORKING_DIRECTORY "${scratch}" RESULT_VARIABLE status
+  OUTPUT_VARIABLE report ERROR_VARIABLE diagnostic)
+file(GLOB outputs "${scratch}/*")
+string(FIND "${diagnostic}" "two distinct output paths" found)
+if(NOT status STREQUAL "2" OR found EQUAL -1 OR report OR outputs)
+  message(FATAL_ERROR "Aliased snapshot outputs returned ${status} and created [${outputs}]\n${report}\n${diagnostic}")
+endif()
+
 execute_process(COMMAND "${JOURNAL}"
   --raw --max-orders 16 --checkpoints ./--day.csv "${FEED}"
   WORKING_DIRECTORY "${scratch}" RESULT_VARIABLE status

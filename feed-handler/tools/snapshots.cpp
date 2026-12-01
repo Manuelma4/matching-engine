@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <limits>
 #include <memory>
 #include <string>
@@ -94,7 +95,9 @@ int main(int argc, char** argv) {
             }
         }
         if (path.empty() || symbol.empty() || symbol.size() > 8 || csv_path.empty() ||
-            summary_path.empty() || csv_path == summary_path) {
+            summary_path.empty() ||
+            std::filesystem::weakly_canonical(std::filesystem::absolute(csv_path)) ==
+                std::filesystem::weakly_canonical(std::filesystem::absolute(summary_path))) {
             throw std::invalid_argument("input, 1–8 character symbol and two distinct output paths required");
         }
         for (char character : symbol) {
