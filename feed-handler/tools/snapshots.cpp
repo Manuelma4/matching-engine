@@ -44,6 +44,16 @@ private:
     std::FILE* file_;
 };
 
+void require_fresh_output(const std::filesystem::path& path) {
+    if (std::filesystem::exists(std::filesystem::symlink_status(path))) {
+        throw std::runtime_error("output already exists: " + path.string());
+    }
+    const auto parent = std::filesystem::absolute(path).parent_path();
+    if (!std::filesystem::is_directory(parent)) {
+        throw std::runtime_error("output directory must already exist for " + path.string());
+    }
+}
+
 void json_string(std::FILE* file, const std::string& value) {
     std::fputc('"', file);
     for (char c : value) {
@@ -112,6 +122,8 @@ int main(int argc, char** argv) {
     }
 
     try {
+        require_fresh_output(csv_path);
+        require_fresh_output(summary_path);
         Output csv(csv_path);
         Output summary(summary_path);
         if (std::fprintf(csv.get(), "ts,ask_px_1,ask_sz_1,bid_px_1,bid_sz_1\n") < 0) {

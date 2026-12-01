@@ -30,6 +30,21 @@ if(NOT status STREQUAL "2" OR found EQUAL -1 OR report OR outputs)
   message(FATAL_ERROR "Aliased snapshot outputs returned ${status} and created [${outputs}]\n${report}\n${diagnostic}")
 endif()
 
+file(WRITE "${scratch}/occupied.json" "previous summary")
+foreach(summary IN ITEMS occupied.json missing/summary.json)
+  execute_process(COMMAND "${SNAPSHOTS}"
+    --symbol TEST --max-orders 16 --out snapshot.csv --summary "${summary}" "${FEED}"
+    WORKING_DIRECTORY "${scratch}" RESULT_VARIABLE status
+    OUTPUT_VARIABLE report ERROR_VARIABLE diagnostic)
+  if(NOT status STREQUAL "1" OR EXISTS "${scratch}/snapshot.csv" OR report OR NOT diagnostic MATCHES "${summary}")
+    message(FATAL_ERROR "Unusable summary ${summary} returned ${status}\n${report}\n${diagnostic}")
+  endif()
+endforeach()
+file(READ "${scratch}/occupied.json" previous_summary)
+if(NOT previous_summary STREQUAL "previous summary" OR EXISTS "${scratch}/missing")
+  message(FATAL_ERROR "Unusable summary paths changed existing output")
+endif()
+
 execute_process(COMMAND "${JOURNAL}"
   --raw --max-orders 16 --checkpoints ./--day.csv "${FEED}"
   WORKING_DIRECTORY "${scratch}" RESULT_VARIABLE status
