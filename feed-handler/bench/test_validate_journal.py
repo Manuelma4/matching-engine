@@ -55,3 +55,19 @@ class JournalValidationArguments(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertEqual(result.stderr, "")
                 self.assertIn("raw input does not match the retained expected identity", report.read_text())
+
+    def test_report_cannot_use_a_private_artifact_filename(self):
+        for name in ("day-1.jnl", "day-2.jnl", "create-1.json", "create-2.stderr",
+                     "raw.json", "journal-1.stderr", "journal-2.checkpoints.csv",
+                     "RAW.JSON"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "reports"
+                result = subprocess.run(
+                    [sys.executable, str(VALIDATOR), str(FEED), "--replay-tool", sys.executable,
+                     "--output", str(output), "--report", str(output / name),
+                     "--expected-sha256", "0" * 64],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("reserved journal artifact", result.stderr)
+                self.assertFalse(output.exists())

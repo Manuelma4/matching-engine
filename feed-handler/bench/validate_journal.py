@@ -18,6 +18,16 @@ import subprocess
 import sys
 
 
+JOURNAL_NAMES = ("day-1.jnl", "day-2.jnl")
+CREATION_RUNS = ("create-1", "create-2")
+REPLAY_RUNS = ("raw", "journal-1", "journal-2")
+PRIVATE_ARTIFACTS = {
+    *JOURNAL_NAMES,
+    *(f"{name}.{suffix}" for name in (*CREATION_RUNS, *REPLAY_RUNS) for suffix in ("json", "stderr")),
+    *(f"{name}.checkpoints.csv" for name in REPLAY_RUNS),
+}
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -145,6 +155,8 @@ def main():
         report_path.parent not in output_directories and not report_path.parent.is_dir()
     ):
         parser.error("--report must name a file in an existing directory or one created by --output")
+    if report_path.parent == output and report_path.name.casefold() in PRIVATE_ARTIFACTS:
+        parser.error("--report cannot use a reserved journal artifact name in --output")
     output.mkdir(parents=True)
     root = Path(__file__).resolve().parent.parent
     files = (git(root, "ls-files", "--cached", "--others", "--exclude-standard") or "").splitlines()
@@ -166,9 +178,9 @@ def main():
                              "expected_sha256": args.expected_sha256}
         if args.expected_sha256 and source_hash != args.expected_sha256:
             raise ValueError("raw input does not match the retained expected identity")
-        journals = [output / f"day-{index}.jnl" for index in (1, 2)]
+        journals = [output / name for name in JOURNAL_NAMES]
         created = [run([sys.executable, root / "bench/journal.py", "create", source, journal],
-                       output, f"create-{index}") for index, journal in enumerate(journals, 1)]
+                       output, name) for name, journal in zip(CREATION_RUNS, journals)]
         evidence["journals"] = [{key: value for key, value in result.items()
             if key not in {"journal", "input", "errors"}} for result in created]
         checks = evidence["checks"]
@@ -181,8 +193,8 @@ def main():
         checks["deterministic_journal_bytes"] = (created[0]["journal_sha256"] == created[1]["journal_sha256"]
             and created[0]["journal_bytes"] == created[1]["journal_bytes"])
         runs = evidence["runs"]
-        for name, path, raw in (("raw", source, True), ("journal-1", journals[0], False),
-                                ("journal-2", journals[1], False)):
+        for name, path in zip(REPLAY_RUNS, (source, *journals)):
+            raw = name == "raw"
             csv_path = output / (name + ".checkpoints.csv")
             command = [tool, "--checkpoint-every", args.checkpoint_every, "--max-orders", args.max_orders,
                        "--checkpoints", csv_path, *(["--raw"] if raw else []), path]
