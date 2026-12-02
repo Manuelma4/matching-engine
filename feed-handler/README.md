@@ -121,6 +121,21 @@ cmake --build build-census-check --target itch_census --parallel 2
 ctest --test-dir build-census-check -R '^me_itch_census_counts$' --output-on-failure
 ```
 
+The checkpoint and snapshot tools also have a local output-path check. Run it
+from the combined checkout with the bundled synthetic BinaryFILE frame.
+
+```bash
+cmake -S . -B build-path-check -DME_BUILD_TESTS=ON -DME_BUILD_FEED_HANDLER=ON -DME_BUILD_BENCH=OFF
+cmake --build build-path-check --target itch_journal_replay itch_snapshots --parallel 2
+ctest --test-dir build-path-check -R '^me_itch_report_output_paths$' --output-on-failure
+```
+
+The check passes an option where a filename is required, then verifies that
+`./--day.csv` is accepted as an explicit path. It also checks that equivalent
+snapshot output paths, an occupied summary, and a missing summary directory
+leave no new CSV. This covers argument and output preflight on a tiny feed.
+Use a full-day fixture to check snapshot values and replay semantics.
+
 ## Validation
 
 The engine loopback compares best price, total quantity and order count on both sides
