@@ -39,16 +39,18 @@ def reject_constant(value):
 
 
 def read_document(path, label, evidence):
-    identity = {"path": str(path.resolve()), "sha256": None}
+    identity = {"path": str(path), "sha256": None}
     try:
-        data = path.read_bytes()
+        resolved = path.resolve(strict=True)
+        identity["path"] = str(resolved)
+        data = resolved.read_bytes()
         identity["sha256"] = hashlib.sha256(data).hexdigest()
         document = json.loads(data, object_pairs_hook=unique_object,
                               parse_constant=reject_constant)
         if not isinstance(document, dict):
             raise ValueError("root must be a JSON object")
         return document, identity
-    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         evidence["errors"].append(f"{label}: {exc}")
         return None, identity
 
@@ -229,7 +231,7 @@ def main():
     parser.add_argument("reference", type=Path, help="pinned independent reference JSON")
     parser.add_argument("--output", type=Path, required=True, help="new comparison JSON file")
     args = parser.parse_args()
-    if args.output.exists():
+    if args.output.exists() or args.output.is_symlink():
         parser.error("output already exists; use a new file to preserve evidence")
     evidence = {"schema_version": 1, "recorded_at_utc": datetime.now(timezone.utc).isoformat(),
                 "scope": SCOPE, "checks": {}, "errors": [], "passed": False,
