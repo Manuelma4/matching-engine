@@ -308,12 +308,16 @@ int main(int argc, char** argv) {
 
     if (!out_path.empty()) {
         std::FILE* f = std::fopen(out_path.c_str(), "wb");
-        if (f == nullptr ||
-            std::fwrite(writer.bytes().data(), 1, writer.bytes().size(), f) != writer.bytes().size()) {
-            std::fprintf(stderr, "itch_loopback: cannot write %s\n", out_path.c_str());
+        if (f == nullptr) {
+            std::fprintf(stderr, "itch_loopback: cannot open %s\n", out_path.c_str());
             return 1;
         }
-        std::fclose(f);
+        const auto written = std::fwrite(writer.bytes().data(), 1, writer.bytes().size(), f);
+        const int closed = std::fclose(f);
+        if (written != writer.bytes().size() || closed != 0) {
+            std::fprintf(stderr, "itch_loopback: cannot finish writing %s\n", out_path.c_str());
+            return 1;
+        }
         std::printf("written            %s\n", out_path.c_str());
     }
     return full_match && clean ? 0 : 1;
