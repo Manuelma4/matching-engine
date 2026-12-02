@@ -298,6 +298,8 @@ def main(argv=None):
     parser.add_argument("--timeout-seconds", type=int, default=1800)
     parser.add_argument("--max-examples", type=int, default=10)
     args = parser.parse_args(argv)
+    if args.output.is_symlink() or args.report.is_symlink():
+        parser.error("output directory and report must both be new; previous evidence is preserved")
     args.output, args.report = args.output.resolve(), args.report.resolve()
     if args.output.exists() or args.report.exists():
         parser.error("output directory and report must both be new; previous evidence is preserved")
