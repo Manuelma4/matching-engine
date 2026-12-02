@@ -279,10 +279,14 @@ def main(argv=None):
         parser.error("fit order capacities must be integers")
     if any(not 0 < case["fit_orders"] < DEFAULT_ORDERS for case in cases):
         parser.error("fit order capacity must be positive and smaller than the default")
+    if args.output.is_symlink() or (args.report is not None and args.report.is_symlink()):
+        parser.error("private output directory and aggregate report must both be fresh")
     output = args.output.resolve()
     report_path = args.report.resolve() if args.report else output / "evidence.json"
     if output.exists() or report_path.exists():
         parser.error("private output directory and aggregate report must both be fresh")
+    if report_path == output:
+        parser.error("aggregate report path equals the private output directory")
     if ROOT in output.parents:
         ignored = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", str(output)], capture_output=True)
         if ignored.returncode != 0:

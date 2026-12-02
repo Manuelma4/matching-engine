@@ -146,7 +146,9 @@ def main():
     if args.expected_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
         parser.error("expected SHA-256 must be 64 lower-case hexadecimal characters")
     source, tool = args.input.resolve(), args.replay_tool.resolve()
-    if not source.is_file() or not tool.is_file() or args.output.exists() or (args.report and args.report.exists()):
+    occupied = any(path is not None and (path.exists() or path.is_symlink())
+                   for path in (args.output, args.report))
+    if not source.is_file() or not tool.is_file() or occupied:
         parser.error("input/tool must exist and output/report must be fresh")
     output = args.output.resolve()
     report_path = args.report.resolve() if args.report else output / "evidence.json"
