@@ -24,11 +24,13 @@ import csv
 import io
 import math
 import re
+import shutil
 import statistics
 import sys
 from collections import Counter, defaultdict
 from itertools import product
 from pathlib import Path
+from tempfile import TemporaryFile
 
 NOISE_LIMIT = 0.10
 OPS = ["limit", "market", "modify", "cancel"]
@@ -73,7 +75,11 @@ def read_rows(reader):
 
 
 def append_captures(path, capture_index):
-    with open(capture_index, encoding="utf-8") as index, open(path, "a+", newline="") as raw:
+    with (
+        open(capture_index, encoding="utf-8") as index,
+        open(path, "r+", newline="") as raw,
+        TemporaryFile(mode="w+t", newline="", encoding="utf-8") as staged,
+    ):
         raw.seek(0)
         header = raw.readline()
         if not header.endswith("\n") or raw.read(1):
@@ -96,7 +102,9 @@ def append_captures(path, capture_index):
                     raise ValueError("capture must end with a newline")
             except (OSError, KeyError, ValueError, csv.Error) as error:
                 raise ValueError(f"Invalid capture {filename} for {book}: {error}") from error
-            raw.write(body)
+            staged.write(body)
+        staged.seek(0)
+        shutil.copyfileobj(staged, raw)
 
 
 def main(path: str, expected_launches=None, capture_index=None, expected_ops=None, expected_seed=None) -> int:
