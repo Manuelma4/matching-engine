@@ -79,9 +79,41 @@ void check_same_price_priority() {
 }
 
 template <class BookType>
+void check_crossing_modify() {
+    BookType book(BookConfig{.max_orders = 8, .band_log2 = 8});
+    std::vector<Trade> trades;
+
+    require(book.add_limit(1, Side::Buy, 100, 9, trades).resting == 9, "original order did not rest");
+    require(book.add_limit(2, Side::Sell, 102, 3, trades).resting == 3, "first ask did not rest");
+    require(book.add_limit(3, Side::Sell, 102, 5, trades).resting == 5, "second ask did not rest");
+    require(book.add_limit(4, Side::Sell, 103, 1, trades).resting == 1, "higher ask did not rest");
+    require(trades.empty(), "initial orders crossed unexpectedly");
+
+    const auto report = book.modify(1, 102, 10, trades);
+    require(report.filled == 8 && report.resting == 2, "modification did not report both fills and remainder");
+    require(trades.size() == 2, "modification crossed an unexpected number of orders");
+    require(trades[0].buy_id == 1 && trades[0].sell_id == 2 &&
+            trades[0].price == 102 && trades[0].qty == 3, "reprice lost the first ask's time priority");
+    require(trades[1].buy_id == 1 && trades[1].sell_id == 3 &&
+            trades[1].price == 102 && trades[1].qty == 5, "reprice did not fill the second ask");
+    require(book.order_count() == 2 && book.best_bid() == 102 && book.best_ask() == 103,
+            "reprice changed the wrong levels");
+    require(book.volume_at(Side::Buy, 100) == 0 && book.volume_at(Side::Buy, 102) == 2 &&
+            book.volume_at(Side::Sell, 103) == 1, "reprice left the wrong resting quantities");
+
+    trades.clear();
+    require(book.add_market(5, Side::Sell, 1, trades).filled == 1, "repriced remainder did not trade");
+    require(trades.size() == 1 && trades[0].buy_id == 1 && trades[0].price == 102 && trades[0].qty == 1,
+            "subsequent fill did not target the repriced remainder");
+    require(book.cancel(1) && !book.best_bid() && book.best_ask() == 103 && book.order_count() == 1,
+            "cancel did not clear the remaining bid and keep the higher ask");
+}
+
+template <class BookType>
 void check_level() {
     check_level_volume<BookType>();
     check_same_price_priority<BookType>();
+    check_crossing_modify<BookType>();
 }
 
 }  // namespace
