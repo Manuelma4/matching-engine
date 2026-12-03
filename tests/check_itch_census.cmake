@@ -33,3 +33,17 @@ endfunction()
 check_census(valid-frame FALSE 0 14 16 "==" 0)
 check_census(length-mismatch FALSE 1 15 17 "!=" 1)
 check_census(length-mismatch TRUE 1 15 17 "!=" 1)
+
+
+if(UNIX)
+  string(RANDOM LENGTH 12 id)
+  set(report_path "${CMAKE_CURRENT_BINARY_DIR}/census-output-${id}.txt")
+  execute_process(
+    COMMAND sh -c "ulimit -f 0 && trap '' XFSZ && exec \"\$1\" \"\$2\""
+      census "${CENSUS}" "${FIXTURES}/valid-frame.bin"
+    OUTPUT_FILE "${report_path}" ERROR_VARIABLE diagnostic RESULT_VARIABLE result)
+  file(REMOVE "${report_path}")
+  if(NOT result STREQUAL "1" OR NOT diagnostic MATCHES "cannot finish census output")
+    message(FATAL_ERROR "Census output failure returned ${result}\n${diagnostic}")
+  endif()
+endif()

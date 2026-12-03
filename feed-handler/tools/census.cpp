@@ -117,6 +117,10 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(bad_length));
     std::printf("elapsed      %.3f s (%.1f M msg/s)\n", seconds,
                 static_cast<double>(messages) / seconds / 1e6);
+    if (std::fflush(stdout) != 0 || std::ferror(stdout)) {
+        std::fprintf(stderr, "itch_census: cannot finish census output\n");
+        return 1;
+    }
     return messages != 0 && expected_bytes + 2 * end_records == r.bytes && r.bytes == r.consumed &&
                    unknown == 0 && bad_length == 0 && after_end == 0 ? 0 : 1;
 }
