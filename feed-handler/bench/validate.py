@@ -36,23 +36,28 @@ def run_stream(tool, source, output):
     command = [str(tool), "-"]
     digest = hashlib.sha256()
     size = 0
-    error = None
+    error = code = None
     with output.open("w") as log:
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=log, stderr=log)
         try:
-            with gzip.open(source, "rb") as stream:
-                for block in iter(lambda: stream.read(1 << 20), b""):
-                    digest.update(block)
-                    size += len(block)
-                    process.stdin.write(block)
-        except (OSError, EOFError, zlib.error) as exc:
+            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=log, stderr=log)
+        except OSError as exc:
             error = f"{type(exc).__name__}: {exc}"
-        finally:
+            print(error, file=log)
+        else:
             try:
-                process.stdin.close()
-            except BrokenPipeError as exc:
-                error = error or str(exc)
-            code = process.wait()
+                with gzip.open(source, "rb") as stream:
+                    for block in iter(lambda: stream.read(1 << 20), b""):
+                        digest.update(block)
+                        size += len(block)
+                        process.stdin.write(block)
+            except (OSError, EOFError, zlib.error) as exc:
+                error = f"{type(exc).__name__}: {exc}"
+            finally:
+                try:
+                    process.stdin.close()
+                except BrokenPipeError as exc:
+                    error = error or str(exc)
+                code = process.wait()
     return {"command": [tool.name, "-"], "exit_code": code, "error": error,
             "raw_bytes": size, "raw_sha256": digest.hexdigest(), "log": output.name}
 
