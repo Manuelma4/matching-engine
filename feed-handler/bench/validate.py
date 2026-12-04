@@ -18,6 +18,13 @@ import sys
 import zlib
 
 
+REPLAY_ANOMALIES = re.compile(
+    r"([0-9]+) unknown ref, ([0-9]+) duplicate ref, ([0-9]+) share underflow, "
+    r"([0-9]+) capacity, ([0-9]+) unknown type, ([0-9]+) wrong length, "
+    r"([0-9]+) invalid side, ([0-9]+) locate mismatch"
+)
+
+
 def sha256_file(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -135,8 +142,8 @@ def main():
                                           for text in (ctext, rtext))
         checks["system_C_seen"] = bool(re.search(r"^end of messages\s+seen$", rtext, re.MULTILINE))
         checks["book_empty_at_end"] = evidence["summary"]["live_orders_at_end"] == 0
-        anomaly_values = re.findall(r"\d+", field(r"^anomalies\s+(.+)$", rtext, str))
-        checks["no_replay_anomalies"] = len(anomaly_values) >= 6 and all(int(x) == 0 for x in anomaly_values)
+        anomalies = REPLAY_ANOMALIES.fullmatch(field(r"^anomalies\s+(.+)$", rtext, str))
+        checks["no_replay_anomalies"] = anomalies is not None and all(int(value) == 0 for value in anomalies.groups())
     except ValueError as exc:
         evidence["report_error"] = str(exc)
         checks["reports_parseable"] = False
