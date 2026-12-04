@@ -160,5 +160,9 @@ int main(int argc, char** argv) {
     const bool valid = clean && (allow_partial || complete);
     std::printf("validation      %s (%s)\n", valid ? "passed" : "FAILED",
                 allow_partial ? "partial input allowed" : "complete day required");
+    if (std::fflush(stdout) != 0 || std::ferror(stdout)) {
+        std::fprintf(stderr, "itch_replay: cannot finish replay output\n");
+        return 1;
+    }
     return valid ? 0 : 1;
 }

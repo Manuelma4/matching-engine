@@ -60,6 +60,11 @@ if(ME_BUILD_FEED_HANDLER)
     add_test(NAME me_itch_loopback_missing_output COMMAND itch_loopback --ops 0 --out --seed)
     set_tests_properties(me_itch_loopback_invalid_count me_itch_loopback_missing_output PROPERTIES WILL_FAIL TRUE)
     if(UNIX)
+      add_test(NAME me_itch_replay_write_error
+        COMMAND ${CMAKE_COMMAND}
+          "-DREPLAY=$<TARGET_FILE:itch_replay>"
+          "-DFEED=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/itch-census/valid-frame.bin"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_itch_replay_output.cmake")
       add_test(NAME me_itch_loopback_write_error
         COMMAND ${CMAKE_COMMAND}
           "-DLOOPBACK=$<TARGET_FILE:itch_loopback>"
