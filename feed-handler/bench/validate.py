@@ -142,7 +142,7 @@ def main():
             "raw_bytes": census["raw_bytes"], "raw_sha256": census["raw_sha256"],
             "peak_orders": field(r"^peak orders\s+(\d+)", rtext),
             "live_orders_at_end": field(r"^live at end\s+(\d+)", rtext),
-            "final_book_hash": field(r"^book hash\s+([0-9a-f]+)", rtext, str),
+            "final_book_hash": field(r"^book hash[ \t]+([0-9a-f]{16})[ \t]*$", rtext, str),
         }
         checks["same_message_count"] = c_messages == r_messages == sum(counts.values()) > 0
         checks["census_byte_identity"] = ("== file size" in ctext and
