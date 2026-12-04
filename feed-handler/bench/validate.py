@@ -88,8 +88,8 @@ def main():
     parser.add_argument("--source-url", default=None, help="provenance URL, recorded without fetching")
     args = parser.parse_args()
     source = args.archive.resolve()
-    tools = [(args.bin_dir / name).resolve() for name in ("itch_census", "itch_replay")]
-    if not source.is_file() or not all(tool.is_file() for tool in tools):
+    tools = {name: (args.bin_dir / name).resolve() for name in ("itch_census", "itch_replay")}
+    if not source.is_file() or not all(tool.is_file() for tool in tools.values()):
         parser.error("archive and both built tools must exist")
     if args.output.exists():
         parser.error("output directory already exists; use a new directory to preserve evidence")
@@ -113,14 +113,14 @@ def main():
                    "git_dirty": bool(git_output(root, "status", "--porcelain")),
                    "file_sha256": source_hashes,
                    "diff_sha256": hashlib.sha256((git_output(root, "diff", "HEAD") or "").encode()).hexdigest()},
-        "tools": {tool.name: {"sha256": sha256_file(tool)} for tool in tools},
+        "tools": {name: {"sha256": sha256_file(tool)} for name, tool in tools.items()},
         "runs": {}, "checks": {}, "passed": False,
         "timing_scope": "Python gzip streaming with hashing and pipe I/O; not a benchmark",
     }
-    for tool in tools:
-        print(f"Running {tool.name} on {source.name}", flush=True)
-        evidence["runs"][tool.name] = run_stream(tool, source, args.output / f"{tool.name}.txt")
-    census, replay = [evidence["runs"][tool.name] for tool in tools]
+    for name, tool in tools.items():
+        print(f"Running {name} on {source.name}", flush=True)
+        evidence["runs"][name] = run_stream(tool, source, args.output / f"{name}.txt")
+    census, replay = (evidence["runs"][name] for name in tools)
     checks = evidence["checks"]
     checks["tools_succeeded"] = all(run["exit_code"] == 0 and run["error"] is None
                                     for run in (census, replay))
