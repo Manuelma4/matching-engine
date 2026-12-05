@@ -139,8 +139,10 @@ def main():
     try:
         ctext = (args.output / census["log"]).read_text()
         rtext = (args.output / replay["log"]).read_text()
-        counts = {match[0]: int(match[1]) for match in
-                  re.findall(r"^([A-Za-z])\s+.+?\s+(\d+)\s+\d+\s*$", ctext, re.MULTILINE)}
+        rows = re.findall(r"^([A-Za-z])\s+.+?\s+(\d+)\s+\d+\s*$", ctext, re.MULTILINE)
+        counts = {code: int(count) for code, count in rows}
+        if len(counts) != len(rows):
+            raise ValueError("duplicate census message type")
         c_messages = field(r"^messages\s+(\d+)", ctext)
         r_messages = field(r"^messages\s+(\d+)", rtext)
         evidence["summary"] = {
