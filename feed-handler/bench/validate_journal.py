@@ -64,9 +64,13 @@ def run(command, output, name):
     with (output / (name + ".json")).open("x") as stdout, \
             (output / (name + ".stderr")).open("x") as stderr:
         result = subprocess.run([str(arg) for arg in command], stdout=stdout, stderr=stderr)
-    report = strict_json((output / (name + ".json")).read_text())
-    if (result.returncode != 0 or (output / (name + ".stderr")).stat().st_size != 0 or
-            not isinstance(report, dict) or report.get("passed") is not True):
+    if result.returncode != 0 or (output / (name + ".stderr")).stat().st_size != 0:
+        raise ValueError(f"{name} failed; inspect its private logs")
+    try:
+        report = strict_json((output / (name + ".json")).read_text())
+    except (ValueError, RecursionError) as error:
+        raise ValueError(f"{name} produced an invalid JSON summary; inspect its private logs") from error
+    if not isinstance(report, dict) or report.get("passed") is not True:
         raise ValueError(f"{name} failed; inspect its private logs")
     return report
 
