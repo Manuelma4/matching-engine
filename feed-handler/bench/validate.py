@@ -33,8 +33,15 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def archive_identity(info):
+def file_identity(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def unchanged(path, original):
+    try:
+        return file_identity(path.stat()) == file_identity(original)
+    except OSError:
+        return False
 
 
 def git_output(root, *args):
@@ -102,6 +109,7 @@ def main():
                           Path(name).suffix in {".hpp", ".cpp", ".py", ".sh"})) and
                      (root / name).is_file()}
     archive_info = source.stat()
+    tool_info = {name: tool.stat() for name, tool in tools.items()}
     evidence = {
         "schema_version": 1,
         "recorded_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -124,10 +132,8 @@ def main():
     checks = evidence["checks"]
     checks["tools_succeeded"] = all(run["exit_code"] == 0 and run["error"] is None
                                     for run in (census, replay))
-    try:
-        checks["archive_unchanged"] = archive_identity(source.stat()) == archive_identity(archive_info)
-    except OSError:
-        checks["archive_unchanged"] = False
+    checks["archive_unchanged"] = unchanged(source, archive_info)
+    checks["tools_unchanged"] = all(unchanged(tool, tool_info[name]) for name, tool in tools.items())
     checks["same_raw_input"] = (census["raw_bytes"] == replay["raw_bytes"] > 0 and
                                 census["raw_sha256"] == replay["raw_sha256"])
     try:
