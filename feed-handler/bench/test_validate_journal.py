@@ -71,3 +71,33 @@ class JournalValidationArguments(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertIn("reserved journal artifact", result.stderr)
                 self.assertFalse(output.exists())
+
+
+class JournalCheckpointEvidence(unittest.TestCase):
+    def test_checkpoint_rows_require_canonical_unsigned_fields(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        report = {"messages": 2, "input_bytes": 28, "end_records": 1, "peak_orders": 1,
+                  "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
+        header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
+        first = ["1", "12", "0", "1"]
+        final = ["2", "26", "10", "0"]
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+
+            def write(values):
+                lines = [header, ",".join([*values, fingerprint, fingerprint]),
+                         ",".join([*final, fingerprint, fingerprint])]
+                path.write_text("\n".join(lines) + "\n")
+
+            write(first)
+            self.assertEqual(checkpoint_summary(path, report, 1)["nonempty_book_rows"], 1)
+            for column, value in [(0, "+1"), (1, "0"), (1, "1_2"), (2, " 0"), (3, "01")]:
+                with self.subTest(column=column, value=value):
+                    mutated = list(first)
+                    mutated[column] = value
+                    write(mutated)
+                    with self.assertRaisesRegex(ValueError, "checkpoint"):
+                        checkpoint_summary(path, report, 1)

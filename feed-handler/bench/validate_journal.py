@@ -106,7 +106,7 @@ def validate_replay(report, source_bytes, source_hash, every, raw, blocks):
 def checkpoint_summary(path, report, every):
     messages = report["messages"]
     count = nonempty = max_live = 0
-    previous_offset = -1
+    previous_offset = 0
     with path.open(newline="") as stream:
         rows = csv.DictReader(stream)
         if rows.fieldnames != ["sequence", "source_offset", "timestamp_ns", "live_orders",
@@ -115,8 +115,10 @@ def checkpoint_summary(path, report, every):
         for count, row in enumerate(rows, 1):
             if None in row or None in row.values():
                 raise ValueError("malformed checkpoint row")
-            sequence, offset, timestamp, live = [int(row[key]) for key in
-                ("sequence", "source_offset", "timestamp_ns", "live_orders")]
+            values = [row[key] for key in ("sequence", "source_offset", "timestamp_ns", "live_orders")]
+            if not all(re.fullmatch(r"0|[1-9][0-9]{0,19}", value) for value in values):
+                raise ValueError("malformed checkpoint unsigned integer")
+            sequence, offset, timestamp, live = map(int, values)
             if (sequence != min(count * every, messages) or not previous_offset < offset <= report["input_bytes"] or
                     not 0 <= timestamp < (1 << 48) or not 0 <= live <= report["peak_orders"]):
                 raise ValueError("unexpected checkpoint sequence, source offset or value")
