@@ -227,7 +227,10 @@ def read_orders(path, summary):
 
 def read_export(orders_path, summary_path):
     orders_path, summary_path = Path(orders_path).resolve(strict=True), Path(summary_path).resolve(strict=True)
-    tracked = {path: (stat_identity(path), file_info(path)) for path in (orders_path, summary_path)}
+    before = {path: stat_identity(path) for path in (orders_path, summary_path)}
+    require(before[orders_path][2] <= MAX_CSV_BYTES, "order export exceeds the bounded CSV size")
+    require(before[summary_path][2] <= MAX_JSON_BYTES, "summary exceeds the bounded JSON size")
+    tracked = {path: (snapshot, file_info(path)) for path, snapshot in before.items()}
     summary = read_summary(summary_path)
     orders, coverage = read_orders(orders_path, summary)
     for path, (before, digest) in tracked.items():
