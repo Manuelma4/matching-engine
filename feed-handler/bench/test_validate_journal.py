@@ -101,3 +101,18 @@ class JournalCheckpointEvidence(unittest.TestCase):
                     write(mutated)
                     with self.assertRaisesRegex(ValueError, "checkpoint"):
                         checkpoint_summary(path, report, 1)
+
+
+class JournalTimeoutArguments(unittest.TestCase):
+    def test_invalid_stage_timeout_leaves_no_evidence(self):
+        for timeout in ("0", "-1", "inf", "nan"):
+            with self.subTest(timeout=timeout), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "reports"
+                result = subprocess.run(
+                    [sys.executable, str(VALIDATOR), str(FEED), "--replay-tool", sys.executable,
+                     "--output", str(output), f"--stage-timeout={timeout}"],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("stage timeout must be a positive finite number of seconds", result.stderr)
+                self.assertFalse(output.exists())

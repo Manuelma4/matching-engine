@@ -24,3 +24,12 @@ class JournalDiagnostics(unittest.TestCase):
             invalid = [sys.executable, '-c', "print('broken')"]
             with self.assertRaisesRegex(ValueError, 'journal-2 produced an invalid JSON summary'):
                 run(invalid, output, 'journal-2')
+
+    def test_timed_out_stage_preserves_partial_private_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            command = [sys.executable, "-c", "import time; print('started', flush=True); time.sleep(20)"]
+            with self.assertRaisesRegex(ValueError, "raw exceeded its 1.0-second time limit"):
+                run(command, output, "raw", timeout=1.0)
+            self.assertEqual((output / "raw.json").read_text(), "started\n")
+            self.assertTrue((output / "raw.stderr").is_file())

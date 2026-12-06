@@ -11,6 +11,7 @@ import csv
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 import platform
 import re
@@ -60,10 +61,13 @@ def strict_json(text):
     return json.loads(text, object_pairs_hook=unique, parse_constant=invalid)
 
 
-def run(command, output, name):
+def run(command, output, name, *, timeout=None):
     with (output / (name + ".json")).open("x") as stdout, \
             (output / (name + ".stderr")).open("x") as stderr:
-        result = subprocess.run([str(arg) for arg in command], stdout=stdout, stderr=stderr)
+        try:
+            result = subprocess.run([str(arg) for arg in command], stdout=stdout, stderr=stderr, timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            raise ValueError(f"{name} exceeded its {timeout}-second time limit; inspect its private logs") from error
     if result.returncode != 0 or (output / (name + ".stderr")).stat().st_size != 0:
         raise ValueError(f"{name} failed; inspect its private logs")
     try:
@@ -146,7 +150,10 @@ def main():
     parser.add_argument("--expected-sha256", help="optional independently retained raw input identity")
     parser.add_argument("--checkpoint-every", type=int, default=10_000_000)
     parser.add_argument("--max-orders", type=int, default=1 << 22)
+    parser.add_argument("--stage-timeout", type=float, help="wall-clock limit in seconds for each child stage")
     args = parser.parse_args()
+    if args.stage_timeout is not None and (not math.isfinite(args.stage_timeout) or args.stage_timeout <= 0):
+        parser.error("stage timeout must be a positive finite number of seconds")
     if not 0 < args.checkpoint_every < (1 << 64) or not 0 < args.max_orders <= 0xffffffff:
         parser.error("positive uint64 checkpoint spacing and uint32 order capacity required")
     if args.expected_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
@@ -188,7 +195,7 @@ def main():
             raise ValueError("raw input does not match the retained expected identity")
         journals = [output / name for name in JOURNAL_NAMES]
         created = [run([sys.executable, root / "bench/journal.py", "create", source, journal],
-                       output, name) for name, journal in zip(CREATION_RUNS, journals)]
+                       output, name, timeout=args.stage_timeout) for name, journal in zip(CREATION_RUNS, journals)]
         evidence["journals"] = [{key: value for key, value in result.items()
             if key not in {"journal", "input", "errors"}} for result in created]
         checks = evidence["checks"]
@@ -206,7 +213,7 @@ def main():
             csv_path = output / (name + ".checkpoints.csv")
             command = [tool, "--checkpoint-every", args.checkpoint_every, "--max-orders", args.max_orders,
                        "--checkpoints", csv_path, *(["--raw"] if raw else []), path]
-            summary = run(command, output, name)
+            summary = run(command, output, name, timeout=args.stage_timeout)
             validate_replay(summary, original[2], source_hash, args.checkpoint_every, raw,
                             0 if raw else created[0]["blocks"])
             checkpoint = checkpoint_summary(csv_path, summary, args.checkpoint_every)

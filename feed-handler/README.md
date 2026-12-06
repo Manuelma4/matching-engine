@@ -311,6 +311,11 @@ python3 bench/validate_journal.py day.itch --replay-tool build/itch_journal_repl
   --checkpoint-every 10000000 --output out/journal-validation
 ```
 
+For unattended runs, add `--stage-timeout SECONDS` to limit each journal creation
+and replay subprocess. A timed-out stage fails the validation and keeps its
+partial stdout and stderr logs in the private evidence directory. Choose a limit
+that accommodates the archive size and storage speed.
+
 This is an offline observed-event container. It preserves rejected events rather than
 claiming they are accepted book mutations. Schema, identity checks, ordering rules and
 limits are in [docs/JOURNAL.md](docs/JOURNAL.md).
