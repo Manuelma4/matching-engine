@@ -101,6 +101,8 @@ def main():
     tools = {name: (args.bin_dir / name).resolve() for name in ("itch_census", "itch_replay")}
     if not source.is_file() or not all(tool.is_file() for tool in tools.values()):
         parser.error("archive and both built tools must exist")
+    if tools["itch_census"].samefile(tools["itch_replay"]):
+        parser.error("evidence requires two distinct executables")
     if args.output.exists():
         parser.error("output directory already exists; use a new directory to preserve evidence")
     args.output.mkdir(parents=True)

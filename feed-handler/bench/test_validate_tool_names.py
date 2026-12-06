@@ -34,3 +34,24 @@ class ValidationToolNames(unittest.TestCase):
             self.assertEqual(evidence['runs']['itch_replay']['log'], 'itch_replay.txt')
             self.assertEqual((output / 'itch_census.txt').read_text(encoding='utf-8'), CENSUS)
             self.assertEqual((output / 'itch_replay.txt').read_text(encoding='utf-8'), REPLAY.format(anomalies=COUNTS))
+
+    def test_refuses_aliases_of_one_executable_before_creating_evidence(self):
+        for alias in ("symlink", "hardlink"):
+            with self.subTest(alias=alias), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "sample.gz"
+                source.write_bytes(gzip.compress(b"x" * 16))
+                output = root / "evidence"
+                census = root / "itch_census"
+                replay = root / "itch_replay"
+                census.write_text("#!/bin/sh\ncat >/dev/null\n", encoding="utf-8")
+                census.chmod(0o755)
+                if alias == "symlink":
+                    replay.symlink_to(census)
+                else:
+                    replay.hardlink_to(census)
+                command = [sys.executable, str(SCRIPT), str(source), "--bin-dir", str(root), "--output", str(output)]
+                result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("two distinct executables", result.stderr)
+                self.assertFalse(output.exists())
