@@ -32,3 +32,25 @@ class BookHashEvidence(unittest.TestCase):
                     self.assertEqual(evidence['summary']['final_book_hash'], value)
                 else:
                     self.assertFalse(evidence['checks']['reports_parseable'])
+
+
+    def test_summary_fields_cannot_disagree_or_repeat(self):
+        for report_name, extra in (("census", "messages 2"), ("replay", "live at end 7 orders"),
+                                   ("replay", "book hash 0123456789abcdef")):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "sample.gz"
+                source.write_bytes(gzip.compress(b"x" * 16))
+                output = root / "evidence"
+                reports = {"census": CENSUS, "replay": REPLAY.format(anomalies=COUNTS)}
+                reports[report_name] += extra + "\n"
+                for tool_name, report in reports.items():
+                    tool = root / f"itch_{tool_name}"
+                    tool.write_text(f"#!/bin/sh\ncat >/dev/null\ncat <<'REPORT'\n{report}REPORT\n", encoding="utf-8")
+                    tool.chmod(0o755)
+                command = [sys.executable, str(SCRIPT), str(source), "--bin-dir", str(root), "--output", str(output)]
+                result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                evidence = json.loads((output / "validation.json").read_text(encoding="utf-8"))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertFalse(evidence["checks"]["reports_parseable"])
+                self.assertIn("duplicate report field", evidence["report_error"])

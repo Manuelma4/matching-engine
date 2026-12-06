@@ -81,9 +81,12 @@ def run_stream(tool, source, output):
 
 
 def field(pattern, text, convert=int):
-    match = re.search(pattern, text, flags=re.MULTILINE)
-    if not match:
+    matches = re.finditer(pattern, text, flags=re.MULTILINE)
+    match = next(matches, None)
+    if match is None:
         raise ValueError(f"missing report field: {pattern}")
+    if next(matches, None) is not None:
+        raise ValueError(f"duplicate report field: {pattern}")
     return convert(match.group(1))
 
 
