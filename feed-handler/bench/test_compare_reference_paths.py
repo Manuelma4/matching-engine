@@ -52,3 +52,20 @@ class CompareReferencePathsTest(unittest.TestCase):
             self.assertIn("output already exists", result.stderr)
             self.assertEqual(output.readlink(), Path("missing.json"))
             self.assertFalse((root / "missing.json").exists())
+
+
+    def test_out_of_range_float_in_reference_metadata_still_produces_strict_json(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            validation, reference, output = (root / name for name in ("local.json", "reference.json", "result.json"))
+            validation.write_text("{}", encoding="utf-8")
+            reference.write_text('{"source": {"sample": 1e309}}', encoding="utf-8")
+            result = self.compare(validation, reference, output)
+
+            def reject_nonfinite(value):
+                raise AssertionError(f"Nonfinite JSON token in comparison: {value}")
+
+            evidence = json.loads(output.read_text(), parse_constant=reject_nonfinite)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertFalse(evidence["passed"])
+            self.assertTrue(any(error.startswith("reference:") and "finite" in error for error in evidence["errors"]))

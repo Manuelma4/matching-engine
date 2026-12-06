@@ -9,6 +9,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -38,6 +39,13 @@ def reject_constant(value):
     raise ValueError(f"invalid JSON numeric constant: {value}")
 
 
+def finite_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("JSON number is outside the finite float range")
+    return number
+
+
 def read_document(path, label, evidence):
     identity = {"path": str(path), "sha256": None}
     try:
@@ -46,7 +54,7 @@ def read_document(path, label, evidence):
         data = resolved.read_bytes()
         identity["sha256"] = hashlib.sha256(data).hexdigest()
         document = json.loads(data, object_pairs_hook=unique_object,
-                              parse_constant=reject_constant)
+                              parse_constant=reject_constant, parse_float=finite_float)
         if not isinstance(document, dict):
             raise ValueError("root must be a JSON object")
         return document, identity
@@ -243,7 +251,7 @@ def main():
     try:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("x") as output:
-            json.dump(evidence, output, indent=2)
+            json.dump(evidence, output, indent=2, allow_nan=False)
             output.write("\n")
     except OSError as exc:
         parser.error(f"cannot create new comparison output: {exc}")
