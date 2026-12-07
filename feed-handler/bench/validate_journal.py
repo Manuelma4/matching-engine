@@ -58,7 +58,14 @@ def strict_json(text):
 
     def invalid(value):
         raise ValueError(f"non-finite JSON value: {value}")
-    return json.loads(text, object_pairs_hook=unique, parse_constant=invalid)
+
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            invalid(value)
+        return number
+
+    return json.loads(text, object_pairs_hook=unique, parse_constant=invalid, parse_float=finite_float)
 
 
 def run(command, output, name, *, timeout=None):

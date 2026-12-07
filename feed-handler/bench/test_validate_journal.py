@@ -116,3 +116,22 @@ class JournalTimeoutArguments(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertIn("stage timeout must be a positive finite number of seconds", result.stderr)
                 self.assertFalse(output.exists())
+
+
+class JournalStageEvidence(unittest.TestCase):
+    def test_out_of_range_float_retains_private_stage_summary(self):
+        from validate_journal import run
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            for name, value in (("overflow", "1e309"), ("negative-overflow", "-1e309")):
+                with self.subTest(value=value):
+                    summary = '{"passed":true,"timing":{"seconds":' + value + '}}'
+                    command = [sys.executable, "-c", f"print({summary!r})"]
+                    with self.assertRaisesRegex(ValueError, "invalid JSON summary"):
+                        run(command, output, name)
+                    self.assertEqual((output / f"{name}.json").read_text().strip(), summary)
+
+            summary = '{"passed":true,"timing":{"seconds":1.25e1}}'
+            command = [sys.executable, "-c", f"print({summary!r})"]
+            self.assertEqual(run(command, output, "finite")["timing"], {"seconds": 12.5})
