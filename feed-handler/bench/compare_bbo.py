@@ -344,6 +344,8 @@ def main(argv=None):
                 raise ValueError(f"{label} is not executable")
             tracked[label] = (path, stat_identity(path))
             report[label] = file_identity(path)
+        if args.local_tool.samefile(args.reference_tool):
+            raise ValueError("the local and reference tools must be distinct executables")
         report["reference_source"]["files"] = {}
         for relative, expected in PINNED_SOURCES.items():
             path = args.reference_source / relative

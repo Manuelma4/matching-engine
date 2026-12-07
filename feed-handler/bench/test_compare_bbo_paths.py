@@ -37,3 +37,32 @@ class ComparisonPaths(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             self.assertFalse(evidence["passed"])
             self.assertTrue(any("comparison aborted" in error for error in evidence["errors"]))
+
+    def test_comparison_rejects_aliases_of_one_executable(self):
+        for link_kind in ("same", "hard", "symbolic"):
+            with self.subTest(link=link_kind), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                tool = root / "local"
+                tool.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+                tool.chmod(0o755)
+                reference = root / "reference"
+                if link_kind == "hard":
+                    reference.hardlink_to(tool)
+                elif link_kind == "symbolic":
+                    reference.symlink_to(tool)
+                else:
+                    reference = tool
+                data = root / "fixture"
+                data.write_bytes(b"fixture")
+                report = root / "report.json"
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), "--symbol", "TEST", "--output", str(root / "private"),
+                     "--report", str(report), "--local-tool", str(tool), "--reference-tool", str(reference),
+                     "--archive", str(data), "--raw-input", str(data), "--reference-source", str(root)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                evidence = json.loads(report.read_text(encoding="utf-8"))
+                self.assertFalse(evidence["passed"])
+                self.assertTrue(any("distinct executables" in error for error in evidence["errors"]))
+                self.assertEqual(evidence["symbols"], [])
