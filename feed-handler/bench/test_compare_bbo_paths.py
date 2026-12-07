@@ -66,3 +66,27 @@ class ComparisonPaths(unittest.TestCase):
                 self.assertFalse(evidence["passed"])
                 self.assertTrue(any("distinct executables" in error for error in evidence["errors"]))
                 self.assertEqual(evidence["symbols"], [])
+
+    def test_conflicting_destination_parents_are_rejected_before_creating_artifacts(self):
+        for case in ("report ancestor", "report parent file", "work parent file"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                reserved = root / "reserved"
+                work = root / "private"
+                report = root / "report.json"
+                if case == "report ancestor":
+                    work = report / "private"
+                else:
+                    reserved.write_text("original", encoding="utf-8")
+                    if case == "report parent file":
+                        report = reserved / "nested" / "report.json"
+                    else:
+                        work = reserved / "nested" / "private"
+                result = self.run_comparison(work, report, root)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("separate output and report paths with directory parents", result.stderr)
+                if case == "report ancestor":
+                    self.assertEqual(list(root.iterdir()), [])
+                else:
+                    self.assertEqual(list(root.iterdir()), [reserved])
+                    self.assertEqual(reserved.read_text(encoding="utf-8"), "original")

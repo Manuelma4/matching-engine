@@ -305,6 +305,10 @@ def main(argv=None):
         parser.error("output directory and report must both be new; previous evidence is preserved")
     if is_inside(args.report, args.output):
         parser.error("aggregate report must be separate from the private work directory")
+    if args.report in args.output.parents or any(
+            parent.exists() and not parent.is_dir()
+            for destination in (args.output, args.report) for parent in destination.parents):
+        parser.error("choose separate output and report paths with directory parents")
     if args.timeout_seconds <= 0 or not 0 <= args.max_examples <= 100 or not 1 <= args.interval_ms <= 86_400_000:
         parser.error("timeout and interval must be positive; interval <= one day and max-examples <= 100")
     interval_ns = args.interval_ms * 1_000_000
