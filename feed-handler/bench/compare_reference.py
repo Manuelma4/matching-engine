@@ -10,9 +10,11 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryDirectory
 
 
 # TotalView-ITCH 5.0 types understood by include/itch/messages.hpp. Omitted known
@@ -250,9 +252,13 @@ def main():
     evidence["passed"] = not evidence["errors"] and all(value is True for value in evidence["checks"].values())
     try:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        with args.output.open("x") as output:
-            json.dump(evidence, output, indent=2, allow_nan=False)
-            output.write("\n")
+        with TemporaryDirectory(dir=args.output.parent, prefix=".reference-comparison-") as directory:
+            staged = Path(directory) / "report.json"
+            with staged.open("x", encoding="utf-8") as output:
+                json.dump(evidence, output, indent=2, allow_nan=False)
+                output.write("\n")
+            # Link the complete report without replacing a concurrently created path.
+            os.link(staged, args.output)
     except OSError as exc:
         parser.error(f"cannot create new comparison output: {exc}")
     print(f"{'PASS' if evidence['passed'] else 'FAIL'}: {args.output}")

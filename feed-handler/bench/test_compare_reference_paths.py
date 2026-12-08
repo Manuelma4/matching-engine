@@ -4,6 +4,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import compare_reference
 
 
 SCRIPT = Path(__file__).with_name("compare_reference.py")
@@ -69,3 +72,48 @@ class CompareReferencePathsTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertFalse(evidence["passed"])
             self.assertTrue(any(error.startswith("reference:") and "finite" in error for error in evidence["errors"]))
+
+
+    def test_write_failure_leaves_the_report_path_available_for_retry(self):
+        def fail_dump(_document, stream, **_kwargs):
+            stream.write("{partial")
+            raise OSError("fixture output failure")
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            validation, reference, output = (root / name for name in ("local.json", "reference.json", "report.json"))
+            validation.write_text("{}", encoding="utf-8")
+            reference.write_text("{}", encoding="utf-8")
+            unrelated = root / ".reference-comparison-preserved"
+            unrelated.write_text("keep", encoding="utf-8")
+            inputs = ["compare_reference.py", str(validation), str(reference), "--output", str(output)]
+            with patch("sys.argv", inputs), patch.object(compare_reference.json, "dump", side_effect=fail_dump):
+                with self.assertRaises(SystemExit) as caught:
+                    compare_reference.main()
+                self.assertEqual(caught.exception.code, 2)
+            self.assertEqual(set(root.iterdir()), {validation, reference, unrelated})
+            self.assertEqual(unrelated.read_text(encoding="utf-8"), "keep")
+            retry = self.compare(validation, reference, output)
+            self.assertEqual(retry.returncode, 1, retry.stdout + retry.stderr)
+            self.assertFalse(json.loads(output.read_text(encoding="utf-8"))["passed"])
+
+
+    def test_completed_report_cannot_replace_a_concurrently_created_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            validation, reference, output = (root / name for name in ("local.json", "reference.json", "report.json"))
+            validation.write_text("{}", encoding="utf-8")
+            reference.write_text("{}", encoding="utf-8")
+            original_dump = json.dump
+
+            def concurrent_writer(document, stream, **kwargs):
+                original_dump(document, stream, **kwargs)
+                output.write_text("external report", encoding="utf-8")
+
+            inputs = ["compare_reference.py", str(validation), str(reference), "--output", str(output)]
+            with patch("sys.argv", inputs), patch.object(compare_reference.json, "dump", side_effect=concurrent_writer):
+                with self.assertRaises(SystemExit) as caught:
+                    compare_reference.main()
+                self.assertEqual(caught.exception.code, 2)
+            self.assertEqual(output.read_text(encoding="utf-8"), "external report")
+            self.assertEqual(set(root.iterdir()), {validation, reference, output})
