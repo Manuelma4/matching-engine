@@ -90,3 +90,20 @@ class ComparisonPaths(unittest.TestCase):
                 else:
                     self.assertEqual(list(root.iterdir()), [reserved])
                     self.assertEqual(reserved.read_text(encoding="utf-8"), "original")
+
+    def test_summary_size_is_checked_before_parsing(self):
+        from unittest.mock import patch
+
+        from compare_bbo import read_summary
+
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary.json"
+            payload = b'{"messages":1}'
+            summary.write_bytes(payload)
+            errors = []
+            with patch("compare_bbo.MAX_SUMMARY_BYTES", len(payload), create=True):
+                self.assertEqual(read_summary(summary, "local", errors), {"messages": 1})
+                self.assertEqual(errors, [])
+                summary.write_bytes(payload + b" ")
+                self.assertIsNone(read_summary(summary, "local", errors))
+            self.assertTrue(any("size limit" in error for error in errors))

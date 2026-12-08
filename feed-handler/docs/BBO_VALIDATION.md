@@ -164,7 +164,8 @@ compiler or prove the provenance of every dependency in either executable.
 
 [compare_bbo.py](../bench/compare_bbo.py) rejects empty or malformed CSV/JSON, invalid
 integer ranges or sentinels, duplicate JSON keys, missing/extra grid points, truncated
-coverage and row counts inconsistent with either summary. It requires a non-empty
+coverage and row counts inconsistent with either summary. Each JSON summary has a
+1 MiB read limit. The comparison requires a non-empty
 common grid and evidence that each instrument's book was non-empty during the day.
 It compares every exposed price and size exactly, without a numerical tolerance.
 

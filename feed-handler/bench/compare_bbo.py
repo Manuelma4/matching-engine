@@ -29,6 +29,7 @@ PINNED_SOURCES = {
 }
 HEADER = ("ts", "ask_px_1", "ask_sz_1", "bid_px_1", "bid_sz_1")
 INTERVAL_NS = 1_000_000_000
+MAX_SUMMARY_BYTES = 1024 * 1024
 INTEGER = re.compile(r"-?(?:0|[1-9][0-9]*)\Z")
 SCOPE = ("Independent implementation comparison of Nasdaq single-venue displayed BBO "
          "on a fixed time grid. This is not NBBO, full-depth, queue-priority, "
@@ -76,8 +77,12 @@ def reject_constant(_):
 
 def read_summary(path, label, errors):
     try:
-        document = json.loads(path.read_bytes(), object_pairs_hook=unique_object,
-                              parse_constant=reject_constant)
+        with path.open("rb") as stream:
+            body = stream.read(MAX_SUMMARY_BYTES + 1)
+        if len(body) > MAX_SUMMARY_BYTES:
+            errors.append(f"{label}: summary exceeds the {MAX_SUMMARY_BYTES}-byte size limit")
+            return None
+        document = json.loads(body, object_pairs_hook=unique_object, parse_constant=reject_constant)
         if not isinstance(document, dict):
             raise ValueError("root is not an object")
         return document
