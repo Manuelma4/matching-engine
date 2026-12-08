@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -107,7 +108,11 @@ def main():
         parser.error("output directory already exists; use a new directory to preserve evidence")
     args.output.mkdir(parents=True)
     root = Path(__file__).resolve().parent.parent
-    source_files = (git_output(root, "ls-files", "--cached", "--others", "--exclude-standard") or "").splitlines()
+    listing = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        capture_output=True,
+    )
+    source_files = os.fsdecode(listing.stdout).split("\0") if listing.returncode == 0 else []
     source_hashes = {name: sha256_file(root / name) for name in sorted(source_files)
                      if (name == "CMakeLists.txt" or
                          (name.split("/")[0] in {"include", "src", "tools", "bench"} and
