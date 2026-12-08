@@ -215,8 +215,12 @@ def create(input_path, output_path):
                 raise JournalError("verified journal does not match the observed input bytes")
             report.update(operation="create", input=str(input_path))
             return report
-        except BaseException:
-            remove_owned_output(output_path, owned)
+        except BaseException as error:
+            try:
+                remove_owned_output(output_path, owned)
+            except OSError as cleanup_error:
+                if hasattr(error, "add_note"):
+                    error.add_note(f"Could not remove incomplete journal: {cleanup_error}")
             raise
 
 
@@ -233,7 +237,8 @@ def main(argv=None):
         report = create(args.input, args.output) if args.operation == "create" else verify(args.journal)
     except (OSError, ValueError, RuntimeError, zlib.error) as exc:
         report = {"schema_version": 1, "operation": args.operation, "passed": False,
-            "format": FORMAT, "version": VERSION, "errors": [f"{type(exc).__name__}: {exc}"]}
+            "format": FORMAT, "version": VERSION,
+            "errors": [f"{type(exc).__name__}: {exc}", *getattr(exc, "__notes__", ())]}
     print(json.dumps(report, sort_keys=True, allow_nan=False))
     return 0 if report["passed"] else 1
 
