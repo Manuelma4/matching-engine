@@ -225,11 +225,16 @@ def read_orders(path, summary):
     return rows, coverage
 
 
-def read_export(orders_path, summary_path):
-    orders_path, summary_path = Path(orders_path).resolve(strict=True), Path(summary_path).resolve(strict=True)
+def export_stats(orders_path, summary_path):
     before = {path: stat_identity(path) for path in (orders_path, summary_path)}
     require(before[orders_path][2] <= MAX_CSV_BYTES, "order export exceeds the bounded CSV size")
     require(before[summary_path][2] <= MAX_JSON_BYTES, "summary exceeds the bounded JSON size")
+    return before
+
+
+def read_export(orders_path, summary_path):
+    orders_path, summary_path = Path(orders_path).resolve(strict=True), Path(summary_path).resolve(strict=True)
+    before = export_stats(orders_path, summary_path)
     tracked = {path: (snapshot, file_info(path)) for path, snapshot in before.items()}
     summary = read_summary(summary_path)
     orders, coverage = read_orders(orders_path, summary)
@@ -292,11 +297,15 @@ def main(argv=None):
                  ("local_orders", "local_summary", "reference_orders", "reference_summary")}
         require(len(set(paths.values())) == 4, "four distinct producer artefacts are required")
         require(report_path not in paths.values(), "report aliases an input artefact")
-        for path in (*paths.values(), Path(__file__).resolve()):
-            tracked[path] = (stat_identity(path), file_info(path))
-        require(len({tracked[path][0][:2] for path in paths.values()}) == 4, "producer artefacts alias the same inode")
+        before = (export_stats(paths["local_orders"], paths["local_summary"])
+                  | export_stats(paths["reference_orders"], paths["reference_summary"]))
+        require(len({snapshot[:2] for snapshot in before.values()}) == 4, "producer artefacts alias the same inode")
+        for path, snapshot in before.items():
+            tracked[path] = (snapshot, file_info(path))
+        comparator = Path(__file__).resolve()
+        tracked[comparator] = (stat_identity(comparator), file_info(comparator))
         report["input_files"] = {name: {"path": str(path), **tracked[path][1]} for name, path in paths.items()}
-        report["comparator"] = {"path": str(Path(__file__).resolve()), **tracked[Path(__file__).resolve()][1]}
+        report["comparator"] = {"path": str(comparator), **tracked[comparator][1]}
         local = read_export(paths["local_orders"], paths["local_summary"])
         reference = read_export(paths["reference_orders"], paths["reference_summary"])
         report["exports"] = {"local": local["files"], "reference": reference["files"]}

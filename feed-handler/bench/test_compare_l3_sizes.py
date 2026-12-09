@@ -33,3 +33,30 @@ class ExportSizePreflight(unittest.TestCase):
             rows.assert_called_once_with(orders.resolve(), output["summary"])
             self.assertEqual(output["files"]["orders"]["sha256"], hashlib.sha256(orders.read_bytes()).hexdigest())
             self.assertEqual(output["files"]["summary"]["sha256"], hashlib.sha256(summary.read_bytes()).hexdigest())
+
+    def test_comparison_rejects_any_oversized_input_before_hashing(self):
+        import json
+
+        from compare_l3 import main
+
+        for stage, limit in (("local-orders", MAX_CSV_BYTES), ("reference-summary", MAX_JSON_BYTES)):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                report = root / "report.json"
+                names = ("local-orders", "local-summary", "reference-orders", "reference-summary")
+                inputs = {name: root / name for name in names}
+                for path in inputs.values():
+                    path.write_bytes(b"valid size")
+                with inputs[stage].open("wb") as stream:
+                    stream.truncate(limit + 1)
+                argv = ["--report", str(report)]
+                for name, path in inputs.items():
+                    argv.extend([f"--{name}", str(path)])
+
+                with patch("compare_l3.file_info", side_effect=AssertionError("unexpected hashing")):
+                    self.assertEqual(main(argv), 1)
+                evidence = json.loads(report.read_bytes())
+                self.assertFalse(evidence["passed"])
+                self.assertFalse(evidence["checks"]["artefacts_unchanged"])
+                kind = "CSV" if stage.endswith("orders") else "JSON"
+                self.assertTrue(any(f"bounded {kind} size" in message for message in evidence["errors"]))

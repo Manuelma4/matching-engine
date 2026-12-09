@@ -100,7 +100,8 @@ removed reference is never reused during the day.
 
 `bench/compare_l3.py` validates each export independently, reconciles manifest totals
 with its ordered rows, then compares both manifests and every ordered tuple exactly.
-It accepts no tolerances and never sorts by reference. Missing checkpoints, duplicate
+Before hashing any input, it checks that each order CSV is at most 128 MiB and
+each summary JSON is at most 8 MiB. It accepts no tolerances and never sorts by reference. Missing checkpoints, duplicate
 references, malformed or nonfinite JSON, inconsistent counts, invalid ordering and
 unrepresented empty sides fail. An all-empty export cannot establish this gate:
 populated both-sided, multi-order and deeper-level coverage is required.
