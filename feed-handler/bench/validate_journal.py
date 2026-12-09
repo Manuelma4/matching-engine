@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import platform
 import re
@@ -187,7 +188,11 @@ def main():
         parser.error("--report cannot use a reserved journal artifact name in --output")
     output.mkdir(parents=True)
     root = Path(__file__).resolve().parent.parent
-    files = (git(root, "ls-files", "--cached", "--others", "--exclude-standard") or "").splitlines()
+    listing = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        capture_output=True,
+    )
+    files = os.fsdecode(listing.stdout).split("\0") if listing.returncode == 0 else []
     source_hashes = {name: sha256(root / name) for name in sorted(files)
         if (name == "CMakeLists.txt" or (name.split("/")[0] in {"include", "src", "tools", "bench"}
             and Path(name).suffix in {".hpp", ".cpp", ".py"})) and (root / name).is_file()}

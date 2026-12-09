@@ -135,3 +135,31 @@ class JournalStageEvidence(unittest.TestCase):
             summary = '{"passed":true,"timing":{"seconds":1.25e1}}'
             command = [sys.executable, "-c", f"print({summary!r})"]
             self.assertEqual(run(command, output, "finite")["timing"], {"seconds": 12.5})
+
+
+class JournalSourceEvidence(unittest.TestCase):
+    def test_journal_evidence_hashes_the_literal_paths_reported_by_git(self):
+        import hashlib
+        import json
+        import shutil
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bench = root / "bench"
+            bench.mkdir()
+            validator = bench / VALIDATOR.name
+            shutil.copyfile(VALIDATOR, validator)
+            subprocess.run(["git", "-C", str(root), "init", "--quiet"], check=True, capture_output=True)
+            names = ("bench/echo é.cpp", "bench/multiline\nrecord.py", "bench/normal.py")
+            for name in names:
+                (root / name).write_bytes(name.encode("utf-8"))
+            subprocess.run(["git", "-C", str(root), "add", "--", names[0]], check=True, capture_output=True)
+            output = root / "evidence"
+            result = subprocess.run([sys.executable, str(validator), str(FEED), "--replay-tool", sys.executable,
+                                     "--output", str(output), "--expected-sha256", "0" * 64],
+                                    capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            report = json.loads((output / "evidence.json").read_bytes())
+            self.assertIn("raw input does not match the retained expected identity", report["error"])
+            for name in names:
+                self.assertEqual(report["source"]["file_sha256"][name], hashlib.sha256(name.encode()).hexdigest())
