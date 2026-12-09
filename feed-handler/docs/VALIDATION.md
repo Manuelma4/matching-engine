@@ -98,6 +98,9 @@ python3 bench/compare_reference.py out/canonical-validation/validation.json \
   --output out/canonical-independent-comparison.json
 ```
 
+The comparator reads up to 1 MiB from each input JSON report. Larger
+reports produce a failed comparison with a size diagnostic.
+
 The comparator has 21 private regression cases, including mismatched types/totals,
 peak/final orders, failed lifecycle checks, malformed JSON, non-boolean truthy values,
 optional external input hashes and preservation of previous evidence. The expanded

@@ -20,6 +20,7 @@ from tempfile import TemporaryDirectory
 # TotalView-ITCH 5.0 types understood by include/itch/messages.hpp. Omitted known
 # types mean zero; unexpected types are always reported and rejected, even at zero.
 KNOWN_TYPES = tuple(sorted("SRHYLVWKJhAFECXDUPQ BINO".replace(" ", "")))
+MAX_REPORT_BYTES = 1024 * 1024
 REQUIRED_CHECKS = {
     "tools_succeeded", "same_raw_input", "same_message_count", "census_byte_identity",
     "no_trailing_bytes", "system_C_seen", "book_empty_at_end", "no_replay_anomalies",
@@ -53,7 +54,10 @@ def read_document(path, label, evidence):
     try:
         resolved = path.resolve(strict=True)
         identity["path"] = str(resolved)
-        data = resolved.read_bytes()
+        with resolved.open("rb") as stream:
+            data = stream.read(MAX_REPORT_BYTES + 1)
+        if len(data) > MAX_REPORT_BYTES:
+            raise ValueError(f"report exceeds the {MAX_REPORT_BYTES}-byte size limit")
         identity["sha256"] = hashlib.sha256(data).hexdigest()
         document = json.loads(data, object_pairs_hook=unique_object,
                               parse_constant=reject_constant, parse_float=finite_float)

@@ -74,6 +74,23 @@ class CompareReferencePathsTest(unittest.TestCase):
             self.assertTrue(any(error.startswith("reference:") and "finite" in error for error in evidence["errors"]))
 
 
+    def test_report_inputs_are_bounded_before_parsing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            validation, reference, output = (root / name for name in ("local.json", "reference.json", "result.json"))
+            bound = 1024 * 1024
+            validation.write_bytes(b"{}" + b" " * (bound - 2))
+            reference.write_bytes(b"{}" + b" " * (bound - 1))
+
+            result = self.compare(validation, reference, output)
+
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            evidence = json.loads(output.read_text())
+            self.assertIsNotNone(evidence["validation"]["sha256"])
+            self.assertIsNone(evidence["reference"]["sha256"])
+            self.assertTrue(any(error.startswith("reference:") and "size limit" in error
+                                for error in evidence["errors"]))
+
     def test_write_failure_leaves_the_report_path_available_for_retry(self):
         def fail_dump(_document, stream, **_kwargs):
             stream.write("{partial")
