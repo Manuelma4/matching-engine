@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 import zlib
 
@@ -421,9 +422,15 @@ def main(argv=None):
             report["errors"].append(f"check failed: {name}")
     report["passed"] = (not report["errors"] and bool(report["symbols"]) and
                         all(value is True for value in report["checks"].values()))
-    with args.report.open("x") as stream:
-        json.dump(report, stream, indent=2, allow_nan=False)
-        stream.write("\n")
+    try:
+        with TemporaryDirectory(dir=args.report.parent, prefix=".bbo-report-") as temporary:
+            staged = Path(temporary) / "report.json"
+            with staged.open("x", encoding="utf-8") as stream:
+                json.dump(report, stream, indent=2, allow_nan=False)
+                stream.write("\n")
+            os.link(staged, args.report)
+    except (OSError, ValueError) as error:
+        parser.error(f"cannot publish comparison report: {error}")
     print(f"{'PASS' if report['passed'] else 'FAIL'}: {args.report}")
     print(SCOPE)
     return 0 if report["passed"] else 1

@@ -145,7 +145,10 @@ run's private work directory and aggregate report at separate paths:
 ```
 
 Both paths are under ignored `out/`. The runner requires fresh paths and an
-aggregate report outside the private work directory.
+aggregate report outside the private work directory. It only installs a
+complete JSON report and preserves a report created by another writer. The
+report directory must be on a filesystem that supports hard links. Private
+comparison artifacts remain available if report publication fails.
 
 The reference receives the gzip archive; the local exporter receives raw bytes.
 The runner decompresses the archive itself, checking gzip integrity, and requires

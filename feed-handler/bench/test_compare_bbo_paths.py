@@ -107,3 +107,54 @@ class ComparisonPaths(unittest.TestCase):
                 summary.write_bytes(payload + b" ")
                 self.assertIsNone(read_summary(summary, "local", errors))
             self.assertTrue(any("size limit" in error for error in errors))
+
+
+    def test_partial_report_write_keeps_private_logs_and_leaves_no_public_file(self):
+        from unittest.mock import patch
+
+        import compare_bbo
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            work, report = root / "private", root / "report.json"
+            args = ["--symbol", "TEST", "--output", str(work), "--report", str(report)]
+            for flag in ("local-tool", "reference-tool", "archive", "raw-input", "reference-source"):
+                args.extend([f"--{flag}", str(root / "absent")])
+
+            def partial_write(_evidence, stream, **_kwargs):
+                stream.write("{partial")
+                raise OSError("simulated report write failure")
+
+            with patch.object(compare_bbo.json, "dump", side_effect=partial_write):
+                with self.assertRaises((OSError, SystemExit)) as caught:
+                    compare_bbo.main(args)
+            self.assertEqual(set(root.iterdir()), {work})
+            self.assertIsInstance(caught.exception, SystemExit)
+            self.assertEqual(caught.exception.code, 2)
+            retry = self.run_comparison(root / "retry-private", report, root)
+            self.assertEqual(retry.returncode, 1, retry.stdout + retry.stderr)
+            self.assertIs(json.loads(report.read_text())["passed"], False)
+
+    def test_concurrent_report_is_preserved_when_publication_finishes(self):
+        from unittest.mock import patch
+
+        import compare_bbo
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            work, report = root / "private", root / "report.json"
+            args = ["--symbol", "TEST", "--output", str(work), "--report", str(report)]
+            for flag in ("local-tool", "reference-tool", "archive", "raw-input", "reference-source"):
+                args.extend([f"--{flag}", str(root / "absent")])
+            dump = json.dump
+
+            def competing_write(evidence, stream, **kwargs):
+                dump(evidence, stream, **kwargs)
+                report.write_text("separate comparison", encoding="utf-8")
+
+            with patch.object(compare_bbo.json, "dump", side_effect=competing_write):
+                with self.assertRaises(SystemExit) as caught:
+                    compare_bbo.main(args)
+            self.assertEqual(caught.exception.code, 2)
+            self.assertEqual(report.read_text(), "separate comparison")
+            self.assertEqual(set(root.iterdir()), {work, report})
