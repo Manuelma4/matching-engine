@@ -25,6 +25,18 @@ class JournalDiagnostics(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'journal-2 produced an invalid JSON summary'):
                 run(invalid, output, 'journal-2')
 
+    def test_stage_summary_is_bounded_without_discarding_private_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            limit = 1024 * 1024
+            generator = 'import sys; sys.stdout.buffer.write(b\'{"passed": true}\'.ljust(int(sys.argv[1]), b" "))'
+            args = [sys.executable, '-c', generator]
+            self.assertEqual(run([*args, str(limit)], output, 'within-limit'), {'passed': True})
+            with self.assertRaisesRegex(ValueError, 'over-limit produced an oversized JSON summary'):
+                run([*args, str(limit + 1)], output, 'over-limit')
+            self.assertEqual((output / 'over-limit.json').stat().st_size, limit + 1)
+            self.assertEqual((output / 'over-limit.stderr').read_bytes(), b'')
+
     def test_timed_out_stage_preserves_partial_private_logs(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)

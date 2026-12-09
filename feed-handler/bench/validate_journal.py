@@ -19,6 +19,7 @@ import subprocess
 import sys
 
 
+MAX_SUMMARY_BYTES = 1024 * 1024
 JOURNAL_NAMES = ("day-1.jnl", "day-2.jnl")
 CREATION_RUNS = ("create-1", "create-2")
 REPLAY_RUNS = ("raw", "journal-1", "journal-2")
@@ -69,16 +70,21 @@ def strict_json(text):
 
 
 def run(command, output, name, *, timeout=None):
-    with (output / (name + ".json")).open("x") as stdout, \
-            (output / (name + ".stderr")).open("x") as stderr:
+    summary_path = output / (name + ".json")
+    stderr_path = output / (name + ".stderr")
+    with summary_path.open("x") as stdout, stderr_path.open("x") as stderr:
         try:
             result = subprocess.run([str(arg) for arg in command], stdout=stdout, stderr=stderr, timeout=timeout)
         except subprocess.TimeoutExpired as error:
             raise ValueError(f"{name} exceeded its {timeout}-second time limit; inspect its private logs") from error
-    if result.returncode != 0 or (output / (name + ".stderr")).stat().st_size != 0:
+    if result.returncode != 0 or stderr_path.stat().st_size != 0:
         raise ValueError(f"{name} failed; inspect its private logs")
+    with summary_path.open("rb") as summary:
+        body = summary.read(MAX_SUMMARY_BYTES + 1)
+    if len(body) > MAX_SUMMARY_BYTES:
+        raise ValueError(f"{name} produced an oversized JSON summary; inspect its private logs")
     try:
-        report = strict_json((output / (name + ".json")).read_text())
+        report = strict_json(body.decode("utf-8"))
     except (ValueError, RecursionError) as error:
         raise ValueError(f"{name} produced an invalid JSON summary; inspect its private logs") from error
     if not isinstance(report, dict) or report.get("passed") is not True:

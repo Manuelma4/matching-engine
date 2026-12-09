@@ -133,6 +133,10 @@ Both use non-cryptographic 64-bit FNV-1a and can collide; equality is regression
 not a mathematical proof. Ignored metadata is preserved by the wire identity even
 though it does not change these semantic fingerprints.
 
+The Python validation harness accepts JSON stage summaries up to 1 MiB. A
+larger summary fails the stage with a named diagnostic and preserves its private
+output for inspection.
+
 Compare entire checkpoint files and relevant replay summary fields. A final empty
 book has the same book hash for many different histories, and even final counters can
 coincide. Intermediate checkpoints exercise non-empty state and ordering. Sampling
