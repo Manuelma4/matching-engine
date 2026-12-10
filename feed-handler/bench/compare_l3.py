@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import stat
 import sys
+from tempfile import TemporaryDirectory
 
 MAX_STATES = 256
 MAX_ORDERS = 1_000_000
@@ -328,9 +329,15 @@ def main(argv=None):
         except (OSError, ValueError, TypeError, UnicodeError) as error:
             report["passed"] = False
             report["errors"].append(str(error))
-        with report_path.open("x", encoding="utf-8") as stream:
-            json.dump(report, stream, indent=2, sort_keys=True, allow_nan=False)
-            stream.write('\n')
+    try:
+        with TemporaryDirectory(dir=report_path.parent, prefix=".l3-report-") as directory:
+            staged = Path(directory) / "report.json"
+            with staged.open("x", encoding="utf-8") as stream:
+                json.dump(report, stream, indent=2, sort_keys=True, allow_nan=False)
+                stream.write("\n")
+            os.link(staged, report_path)
+    except (OSError, ValueError) as error:
+        parser.error(f"cannot publish comparison report: {error}")
     if not report["passed"]:
         print("L3 comparison failed; see the aggregate report", file=sys.stderr)
     return 0 if report["passed"] else 1

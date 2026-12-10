@@ -60,3 +60,53 @@ class ExportSizePreflight(unittest.TestCase):
                 self.assertFalse(evidence["checks"]["artefacts_unchanged"])
                 kind = "CSV" if stage.endswith("orders") else "JSON"
                 self.assertTrue(any(f"bounded {kind} size" in message for message in evidence["errors"]))
+
+
+class ComparisonReportPublication(unittest.TestCase):
+    def test_partial_report_is_not_visible_and_the_path_can_be_retried(self):
+        import json
+
+        from compare_l3 import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "report.json"
+            argv = ["--report", str(report)]
+            for name in ("local-orders", "local-summary", "reference-orders", "reference-summary"):
+                argv.extend([f"--{name}", str(root / name)])
+            before = list(root.iterdir())
+
+            def short_write(_report, stream, **_kwargs):
+                stream.write('{"passed":')
+                self.assertFalse(report.exists())
+                raise OSError("short write")
+
+            with patch("compare_l3.json.dump", side_effect=short_write):
+                with self.assertRaisesRegex(SystemExit, "2"):
+                    main(argv)
+            self.assertEqual(list(root.iterdir()), before)
+            self.assertEqual(main(argv), 1)
+            self.assertFalse(json.loads(report.read_bytes())["passed"])
+
+    def test_competing_report_stays_intact(self):
+        import json
+
+        from compare_l3 import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "report.json"
+            argv = ["--report", str(report)]
+            for name in ("local-orders", "local-summary", "reference-orders", "reference-summary"):
+                argv.extend([f"--{name}", str(root / name)])
+            serialize = json.dump
+
+            def concurrent_report(value, stream, **options):
+                serialize(value, stream, **options)
+                report.write_bytes(b"earlier report")
+
+            with patch("compare_l3.json.dump", side_effect=concurrent_report):
+                with self.assertRaisesRegex(SystemExit, "2"):
+                    main(argv)
+            self.assertEqual(report.read_bytes(), b"earlier report")
+            self.assertEqual(list(root.iterdir()), [report])

@@ -130,8 +130,10 @@ python3 bench/compare_l3.py \
   --report out/l3-example/comparison.json
 ```
 
-Use fresh output paths. Keep the checkpoint list, per-order exports, fixtures, source
-archives and helper binaries in ignored/private storage. Version aggregate coverage,
+Use a fresh report path in an existing directory on a filesystem that supports hard links.
+The comparator writes the complete JSON to a private sibling directory before installing the
+report, and leaves an existing destination intact. Keep the checkpoint list, per-order exports,
+fixtures, source archives and helper binaries in ignored/private storage. Version aggregate coverage,
 discrepancies, exact commands and source/input/reference/helper identities. A later
 evidence record must distinguish freshly hashed input from identities merely retained
 from previous reports, and prefix replay from complete-day reconstruction.
