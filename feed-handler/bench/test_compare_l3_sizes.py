@@ -110,3 +110,30 @@ class ComparisonReportPublication(unittest.TestCase):
                     main(argv)
             self.assertEqual(report.read_bytes(), b"earlier report")
             self.assertEqual(list(root.iterdir()), [report])
+
+
+class OrderCsvLineBounds(unittest.TestCase):
+    def test_orders_reject_an_overlong_line_before_reading_its_remainder(self):
+        import io
+
+        from compare_l3 import ORDER_HEADER, read_orders
+
+        header = ",".join(ORDER_HEADER) + "\n"
+        data = header + "0" * 2048 + "\n"
+        requests = []
+
+        class GuardedReader(io.StringIO):
+            def readline(self, size=-1):
+                if size < 0:
+                    raise AssertionError("orders must read physical lines with a byte bound")
+                requests.append(size)
+                return super().readline(size)
+
+        with tempfile.TemporaryDirectory() as directory:
+            orders = Path(directory) / "orders.csv"
+            orders.write_text(data, encoding="ascii")
+            with patch.object(Path, "open", return_value=GuardedReader(data)):
+                with self.assertRaisesRegex(ValueError, "excessive or noncanonical physical line"):
+                    read_orders(orders, {"states": []})
+            self.assertEqual(len(requests), 2)
+            self.assertLessEqual(max(requests), 257)

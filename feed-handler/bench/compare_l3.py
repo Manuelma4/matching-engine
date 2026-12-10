@@ -19,6 +19,7 @@ MAX_STATES = 256
 MAX_ORDERS = 1_000_000
 MAX_CSV_BYTES = 128 << 20
 MAX_JSON_BYTES = 8 << 20
+MAX_CSV_LINE_BYTES = 256
 U64 = (1 << 64) - 1
 U32 = (1 << 32) - 1
 I32 = (1 << 31) - 1
@@ -163,10 +164,10 @@ def read_orders(path, summary):
     references = set()
     source_references, global_sequence = set(), None
     with Path(path).open("r", encoding="ascii", newline="") as stream:
-        header = stream.readline(256)
+        header = stream.readline(MAX_CSV_LINE_BYTES + 1)
         require(header in (','.join(ORDER_HEADER) + '\n', ','.join(ORDER_HEADER) + '\r\n'), "order CSV header mismatch")
-        for physical in stream:
-            require(len(physical) <= 256 and physical.endswith('\n') and
+        while physical := stream.readline(MAX_CSV_LINE_BYTES + 1):
+            require(len(physical) <= MAX_CSV_LINE_BYTES and physical.endswith('\n') and
                     physical.count('\r') <= 1 and ('\r' not in physical or physical.endswith('\r\n')),
                     "order CSV has an excessive or noncanonical physical line")
             line = physical.rstrip('\r\n')
