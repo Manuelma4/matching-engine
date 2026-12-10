@@ -106,13 +106,14 @@ def main():
         parser.error("evidence requires two distinct executables")
     if args.output.exists():
         parser.error("output directory already exists; use a new directory to preserve evidence")
-    args.output.mkdir(parents=True)
     root = Path(__file__).resolve().parent.parent
     listing = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         capture_output=True,
     )
-    source_files = os.fsdecode(listing.stdout).split("\0") if listing.returncode == 0 else []
+    if listing.returncode != 0:
+        parser.error("cannot enumerate source files in the Git checkout")
+    source_files = os.fsdecode(listing.stdout).split("\0")
     source_hashes = {name: sha256_file(root / name) for name in sorted(source_files)
                      if (name == "CMakeLists.txt" or
                          (name.split("/")[0] in {"include", "src", "tools", "bench"} and
@@ -135,6 +136,7 @@ def main():
         "runs": {}, "checks": {}, "passed": False,
         "timing_scope": "Python gzip streaming with hashing and pipe I/O; not a benchmark",
     }
+    args.output.mkdir(parents=True)
     for name, tool in tools.items():
         print(f"Running {name} on {source.name}", flush=True)
         evidence["runs"][name] = run_stream(tool, source, args.output / f"{name}.txt")
