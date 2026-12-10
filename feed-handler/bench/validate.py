@@ -26,6 +26,8 @@ REPLAY_ANOMALIES = re.compile(
 )
 
 
+MAX_TOOL_REPORT_BYTES = 1 << 20
+
 def sha256_file(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -79,6 +81,14 @@ def run_stream(tool, source, output):
                 code = process.wait()
     return {"command": [tool.name, "-"], "exit_code": code, "error": error,
             "raw_bytes": size, "raw_sha256": digest.hexdigest(), "log": output.name}
+
+
+def read_tool_report(path):
+    with path.open("rb") as stream:
+        body = stream.read(MAX_TOOL_REPORT_BYTES + 1)
+    if len(body) > MAX_TOOL_REPORT_BYTES:
+        raise ValueError(f"{path.name} exceeds the {MAX_TOOL_REPORT_BYTES}-byte report limit")
+    return body.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def field(pattern, text, convert=int):
@@ -149,8 +159,8 @@ def main():
     checks["same_raw_input"] = (census["raw_bytes"] == replay["raw_bytes"] > 0 and
                                 census["raw_sha256"] == replay["raw_sha256"])
     try:
-        ctext = (args.output / census["log"]).read_text()
-        rtext = (args.output / replay["log"]).read_text()
+        ctext = read_tool_report(args.output / census["log"])
+        rtext = read_tool_report(args.output / replay["log"])
         rows = re.findall(r"^([A-Za-z])\s+.+?\s+(\d+)\s+\d+\s*$", ctext, re.MULTILINE)
         counts = {code: int(count) for code, count in rows}
         if len(counts) != len(rows):

@@ -63,3 +63,31 @@ class SourceEvidenceAvailability(unittest.TestCase):
                     validate.main()
             replay.assert_not_called()
             self.assertFalse(output.exists())
+
+
+class ToolReportBounds(unittest.TestCase):
+    def test_long_tool_report_is_preserved_in_private_output_and_not_parsed(self):
+        for tool in ("itch_census", "itch_replay"):
+            with self.subTest(tool=tool), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                archive = root / "sample.gz"
+                archive.write_bytes(gzip.compress(b"x" * 16))
+                output = root / "evidence"
+                reports = {"itch_census": CENSUS, "itch_replay": REPLAY.format(anomalies=COUNTS)}
+                for name in reports:
+                    (root / name).touch()
+
+                def run(producer, _archive, log):
+                    log.write_text(reports[producer.name], encoding="utf-8")
+                    if producer.name == tool:
+                        with log.open("ab") as stream:
+                            stream.truncate((1 << 20) + 1)
+                    return {"exit_code": 0, "error": None, "raw_bytes": 16, "raw_sha256": "shared", "log": log.name}
+
+                arguments = [str(validate.__file__), str(archive), "--bin-dir", str(root), "--output", str(output)]
+                with patch.object(sys, "argv", arguments), patch.object(validate, "run_stream", side_effect=run):
+                    self.assertEqual(validate.main(), 1)
+                report = json.loads((output / "validation.json").read_bytes())
+                self.assertFalse(report["checks"]["reports_parseable"])
+                self.assertIn(f"{tool}.txt exceeds the 1048576-byte report limit", report["report_error"])
+                self.assertEqual((output / f"{tool}.txt").stat().st_size, (1 << 20) + 1)

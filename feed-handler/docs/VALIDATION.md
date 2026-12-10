@@ -161,6 +161,9 @@ output directory is new. It then streams the archive through `itch_census` and
 `itch_replay` separately. When it reaches report generation, exit 0 means all
 checks passed and exit 1 means `validation.json` records a failed check.
 Missing inputs or a reused directory produce a usage error before those reports.
+The validator parses at most 1 MiB per tool report. It retains oversized logs in the
+private evidence directory and records a failed aggregate check.
+
 An execution or write error can leave only partial output. A recorded source URL
 is provenance metadata. The validator reads the local archive.
 
