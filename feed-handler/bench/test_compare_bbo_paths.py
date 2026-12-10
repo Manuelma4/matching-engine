@@ -158,3 +158,21 @@ class ComparisonPaths(unittest.TestCase):
             self.assertEqual(caught.exception.code, 2)
             self.assertEqual(report.read_text(), "separate comparison")
             self.assertEqual(set(root.iterdir()), {work, report})
+
+
+class ComparisonSummaryNumbers(unittest.TestCase):
+    def test_numeric_extensions_must_be_finite(self):
+        import compare_bbo
+
+        for token in ("1e400", "-1e400", "NaN", "1.25e2"):
+            with self.subTest(token=token), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "summary.json"
+                path.write_text('{"measurement":' + token + '}', encoding="ascii")
+                errors = []
+                document = compare_bbo.read_summary(path, "fixture", errors)
+                if token == "1.25e2":
+                    self.assertEqual(document, {"measurement": 125.0})
+                    self.assertEqual(errors, [])
+                else:
+                    self.assertIsNone(document)
+                    self.assertEqual(errors, ["fixture: missing or invalid summary (ValueError)"])

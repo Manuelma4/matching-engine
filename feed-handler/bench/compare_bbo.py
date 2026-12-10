@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 import gzip
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -76,6 +77,13 @@ def reject_constant(_):
     raise ValueError("non-finite JSON number")
 
 
+def finite_float(value):
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        reject_constant(value)
+    return parsed
+
+
 def read_summary(path, label, errors):
     try:
         with path.open("rb") as stream:
@@ -83,7 +91,8 @@ def read_summary(path, label, errors):
         if len(body) > MAX_SUMMARY_BYTES:
             errors.append(f"{label}: summary exceeds the {MAX_SUMMARY_BYTES}-byte size limit")
             return None
-        document = json.loads(body, object_pairs_hook=unique_object, parse_constant=reject_constant)
+        document = json.loads(body, object_pairs_hook=unique_object,
+                              parse_constant=reject_constant, parse_float=finite_float)
         if not isinstance(document, dict):
             raise ValueError("root is not an object")
         return document
