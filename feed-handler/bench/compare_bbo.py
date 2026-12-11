@@ -179,7 +179,9 @@ def read_snapshots(path, label, errors, interval_ns=INTERVAL_NS):
                 rows.append(values)
         if not rows:
             raise ValueError("CSV contains no snapshots")
-    except (OSError, UnicodeError, ValueError, csv.Error) as exc:
+    except UnicodeError:
+        errors.append(f"{label}: snapshot CSV is not ASCII")
+    except (OSError, ValueError, csv.Error) as exc:
         # Messages above describe locations and categories, never quote values.
         detail = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
         errors.append(f"{label}: {detail}")

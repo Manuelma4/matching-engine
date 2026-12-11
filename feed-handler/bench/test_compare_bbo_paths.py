@@ -160,6 +160,23 @@ class ComparisonPaths(unittest.TestCase):
             self.assertEqual(set(root.iterdir()), {work, report})
 
 
+class ComparisonSnapshotEncoding(unittest.TestCase):
+    def test_non_ascii_snapshot_uses_a_stable_diagnostic(self):
+        from compare_bbo import HEADER, read_snapshots
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "snapshots.csv"
+            header = (",".join(HEADER) + "\n").encode("ascii")
+            path.write_bytes(header + b"1000000000,9999999999,0,-9999999999,0\n")
+            errors = []
+            self.assertEqual(len(read_snapshots(path, "reference", errors)), 1)
+            self.assertEqual(errors, [])
+
+            path.write_bytes(header + bytes([255]) + b"\n")
+            self.assertEqual(read_snapshots(path, "reference", errors), [])
+            self.assertEqual(errors, ["reference: snapshot CSV is not ASCII"])
+
+
 class ComparisonSummaryNumbers(unittest.TestCase):
     def test_numeric_extensions_must_be_finite(self):
         import compare_bbo
