@@ -137,3 +137,27 @@ class OrderCsvLineBounds(unittest.TestCase):
                     read_orders(orders, {"states": []})
             self.assertEqual(len(requests), 2)
             self.assertLessEqual(max(requests), 257)
+
+
+class SummaryReadBounds(unittest.TestCase):
+    def test_summary_checks_the_bytes_read_after_size_preflight(self):
+        import io
+
+        from compare_l3 import read_summary
+
+        requests = []
+
+        class GuardedReader(io.BytesIO):
+            def read(self, size=-1):
+                requests.append(size)
+                return super().read(size)
+
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary.json"
+            summary.write_bytes(b"{}")
+            with patch("compare_l3.MAX_JSON_BYTES", 8), \
+                    patch.object(Path, "open", return_value=GuardedReader(b" " * 9 + b"{}")) as opened:
+                with self.assertRaisesRegex(ValueError, "summary exceeds the bounded JSON size"):
+                    read_summary(summary)
+            opened.assert_called_once_with("rb")
+            self.assertEqual(requests, [9])

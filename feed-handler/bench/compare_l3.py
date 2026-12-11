@@ -87,7 +87,10 @@ def file_info(path):
 
 def read_summary(path):
     require(stat_identity(path)[2] <= MAX_JSON_BYTES, "summary exceeds the bounded JSON size")
-    summary = strict_json(Path(path).read_text(encoding="utf-8"))
+    with Path(path).open("rb") as stream:
+        raw = stream.read(MAX_JSON_BYTES + 1)
+    require(len(raw) <= MAX_JSON_BYTES, "summary exceeds the bounded JSON size")
+    summary = strict_json(raw.decode("utf-8"))
     require(set(summary) == {"schema_version", "boundary", "input_bytes", "scanned_messages", "consumed_prefix_bytes",
         "validation_scope", "validation", "states", "passed"}, "summary field set does not match version one")
     require(type(summary.get("schema_version")) is int and summary["schema_version"] == 1 and
