@@ -99,7 +99,10 @@ python3 bench/compare_reference.py out/canonical-validation/validation.json \
 ```
 
 The comparator reads up to 1 MiB from each input JSON report. Larger
-reports produce a failed comparison with a size diagnostic.
+reports produce a failed comparison with a size diagnostic. It also checks
+that the raw byte count matches the declared ITCH message counts and frame
+lengths, with room for one optional two-byte BinaryFILE end record. This
+aggregate check cannot determine whether that end record was present.
 
 The comparator has 21 private regression cases, including mismatched types/totals,
 peak/final orders, failed lifecycle checks, malformed JSON, non-boolean truthy values,

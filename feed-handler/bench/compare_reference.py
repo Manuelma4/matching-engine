@@ -103,7 +103,8 @@ def validate_census(document, label, evidence, reference=False):
     if (integer(summary.get("raw_bytes"), 1) and isinstance(counts, dict)
             and all(kind in LENGTHS and integer(count) for kind, count in counts.items())):
         wire_bytes = sum((LENGTHS[kind] + 2) * count for kind, count in counts.items())
-        if summary["raw_bytes"] != wire_bytes:
+        # A zero-length BinaryFILE end record adds its two-byte length prefix.
+        if summary["raw_bytes"] - wire_bytes not in (0, 2):
             problems.append("message lengths do not reconcile with raw_bytes")
     if reference:
         name = document.get("archive_name")
