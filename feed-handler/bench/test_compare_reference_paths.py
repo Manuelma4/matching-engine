@@ -20,6 +20,18 @@ class CompareReferencePathsTest(unittest.TestCase):
             capture_output=True,
         )
 
+    def test_reference_message_lengths_reconcile_with_raw_bytes(self):
+        path = SCRIPT.parent.parent / "docs/reference/nasdaq-2019-12-30-itchbook.json"
+        reference = json.loads(path.read_text(encoding="utf-8"))
+        evidence = {"errors": []}
+        self.assertTrue(compare_reference.validate_census(reference, "reference", evidence, reference=True))
+        self.assertEqual(evidence["errors"], [])
+
+        evidence = {"errors": []}
+        reference["raw_bytes"] += 1
+        self.assertFalse(compare_reference.validate_census(reference, "reference", evidence, reference=True))
+        self.assertEqual(evidence["errors"], ["reference: message lengths do not reconcile with raw_bytes"])
+
     def test_unresolvable_input_still_produces_failure_report(self):
         for label in ("validation", "reference"):
             with self.subTest(label=label), tempfile.TemporaryDirectory() as folder:

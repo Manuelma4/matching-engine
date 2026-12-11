@@ -16,10 +16,12 @@ import re
 import sys
 from tempfile import TemporaryDirectory
 
+from identified_events import LENGTHS
+
 
 # TotalView-ITCH 5.0 types understood by include/itch/messages.hpp. Omitted known
 # types mean zero; unexpected types are always reported and rejected, even at zero.
-KNOWN_TYPES = tuple(sorted("SRHYLVWKJhAFECXDUPQ BINO".replace(" ", "")))
+KNOWN_TYPES = tuple(sorted(LENGTHS))
 MAX_REPORT_BYTES = 1024 * 1024
 REQUIRED_CHECKS = {
     "tools_succeeded", "same_raw_input", "same_message_count", "census_byte_identity",
@@ -98,6 +100,11 @@ def validate_census(document, label, evidence, reference=False):
                 problems.append(f"message_counts key {kind!r} must be one printable ASCII character")
             if not integer(count):
                 problems.append(f"message_counts[{kind!r}] must be a nonnegative integer")
+    if (integer(summary.get("raw_bytes"), 1) and isinstance(counts, dict)
+            and all(kind in LENGTHS and integer(count) for kind, count in counts.items())):
+        wire_bytes = sum((LENGTHS[kind] + 2) * count for kind, count in counts.items())
+        if summary["raw_bytes"] != wire_bytes:
+            problems.append("message lengths do not reconcile with raw_bytes")
     if reference:
         name = document.get("archive_name")
         if not isinstance(name, str) or not name or Path(name).name != name:
