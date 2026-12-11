@@ -16,6 +16,7 @@ import platform
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import zlib
 
 
@@ -188,7 +189,13 @@ def main():
         checks["reports_parseable"] = False
     evidence["passed"] = all(checks.values())
     report = args.output / "validation.json"
-    report.write_text(json.dumps(evidence, indent=2) + "\n")
+    try:
+        with TemporaryDirectory(dir=args.output, prefix=".validation-report-") as directory:
+            staged = Path(directory) / report.name
+            staged.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+            os.link(staged, report)
+    except OSError as error:
+        parser.error(f"Cannot publish validation report: {error}")
     print(f"{'PASS' if evidence['passed'] else 'FAIL'}: {report}")
     return 0 if evidence["passed"] else 1
 

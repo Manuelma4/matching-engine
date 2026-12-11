@@ -54,3 +54,56 @@ class BookHashEvidence(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertFalse(evidence["checks"]["reports_parseable"])
                 self.assertIn("duplicate report field", evidence["report_error"])
+
+
+class ValidationReportPublication(unittest.TestCase):
+    def run_with_report_write(self, hook, expected):
+        from unittest.mock import patch
+
+        import validate
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "synthetic.gz"
+            archive.write_bytes(gzip.compress(b"x" * 16))
+            output = root / "evidence"
+            for name, report in (("itch_census", CENSUS), ("itch_replay", REPLAY.format(anomalies=COUNTS))):
+                tool = root / name
+                tool.write_text(f"#!/bin/sh\ncat >/dev/null\ncat <<'REPORT'\n{report}REPORT\n", encoding="utf-8")
+                tool.chmod(0o755)
+            destination = output / "validation.json"
+            write_text = Path.write_text
+
+            def intercept(path, text, *args, **kwargs):
+                if path.name == destination.name:
+                    return hook(write_text, destination, path, text, *args, **kwargs)
+                return write_text(path, text, *args, **kwargs)
+
+            args = [str(SCRIPT), str(archive), "--bin-dir", str(root), "--output", str(output)]
+            with patch("sys.argv", args), patch.object(Path, "write_text", intercept):
+                try:
+                    code = validate.main()
+                except SystemExit as error:
+                    code = error.code
+                except OSError:
+                    code = 2
+            self.assertEqual(code, 2)
+            self.assertEqual(destination.read_text() if destination.exists() else None, expected)
+            files = {"itch_census.txt", "itch_replay.txt"}
+            if expected is not None:
+                files.add(destination.name)
+            self.assertEqual({path.name for path in output.iterdir()}, files)
+
+    def test_partial_report_is_never_published(self):
+        def short_write(write, destination, path, text, *args, **kwargs):
+            write(path, text[:9], *args, **kwargs)
+            raise OSError("fixture: report write interrupted")
+
+        self.run_with_report_write(short_write, None)
+
+    def test_completed_report_cannot_replace_a_competing_file(self):
+        def competing_writer(write, destination, path, text, *args, **kwargs):
+            write(destination, "other validation report")
+            return write(path, text, *args, **kwargs)
+
+        self.run_with_report_write(competing_writer, "other validation report")
