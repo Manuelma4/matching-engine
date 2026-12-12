@@ -19,6 +19,8 @@ import sys
 from tempfile import TemporaryDirectory
 import zlib
 
+from identified_events import LENGTHS
+
 
 REPLAY_ANOMALIES = re.compile(
     r"([0-9]+) unknown ref, ([0-9]+) duplicate ref, ([0-9]+) share underflow, "
@@ -162,8 +164,8 @@ def main():
     try:
         ctext = read_tool_report(args.output / census["log"])
         rtext = read_tool_report(args.output / replay["log"])
-        rows = re.findall(r"^([A-Za-z])\s+.+?\s+(\d+)\s+\d+\s*$", ctext, re.MULTILINE)
-        counts = {code: int(count) for code, count in rows}
+        rows = re.findall(r"^([A-Za-z])[ \t]+.+?[ \t]+(\d+)[ \t]+(\d+)[ \t]*$", ctext, re.MULTILINE)
+        counts = {code: int(count) for code, count, _ in rows}
         if len(counts) != len(rows):
             raise ValueError("duplicate census message type")
         c_messages = field(r"^messages\s+(\d+)", ctext)
@@ -176,6 +178,9 @@ def main():
             "final_book_hash": field(r"^book hash[ \t]+([0-9a-f]{16})[ \t]*$", rtext, str),
         }
         checks["same_message_count"] = c_messages == r_messages == sum(counts.values()) > 0
+        checks["census_frame_lengths"] = bool(rows) and all(
+            code in LENGTHS and int(size) == counts[code] * (LENGTHS[code] + 2)
+            for code, _, size in rows)
         checks["census_byte_identity"] = ("== file size" in ctext and
                                          field(r"^file bytes\s+(\d+)", ctext) == census["raw_bytes"])
         checks["no_trailing_bytes"] = all(field(r"^trailing\s+(\d+)", text) == 0
