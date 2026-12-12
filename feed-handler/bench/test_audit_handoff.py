@@ -9,6 +9,27 @@ from pathlib import Path
 AUDITOR = Path(__file__).with_name("audit_handoff.py")
 
 
+class HandoffReadBounds(unittest.TestCase):
+    def test_input_growth_cannot_bypass_json_or_csv_read_limits(self):
+        from unittest.mock import patch
+        from audit_handoff import read_object, table
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "artefact"
+            for label, body, read, expected in (
+                ("JSON", b'{"value":1}', read_object, {"value": 1}),
+                ("CSV", b"name\nvalue\n", lambda p, limit: table(p, ("name",), {"name"}, maximum_bytes=limit),
+                 [{"name": "value"}]),
+            ):
+                with self.subTest(label=label):
+                    path.write_bytes(body)
+                    self.assertEqual(read(path, len(body)), expected)
+                    path.write_bytes(body + b" " * 100)
+                    with patch("audit_handoff.identity", return_value=(0, 0, len(body), 0, 0)):
+                        with self.assertRaisesRegex(ValueError, f"{label} artefact exceeds the bounded audit size"):
+                            read(path, len(body))
+
+
 class HandoffReportArguments(unittest.TestCase):
     def run_auditor(self, report, root):
         return subprocess.run(

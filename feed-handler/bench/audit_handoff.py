@@ -96,14 +96,21 @@ def file_info(path):
     return {"bytes": before[2], "sha256": digest}
 
 
+def read_bounded(path, maximum, label):
+    message = f"{label} artefact exceeds the bounded audit size"
+    require(identity(path)[2] <= maximum, message)
+    with Path(path).open("rb") as stream:
+        data = stream.read(maximum + 1)
+    require(len(data) <= maximum, message)
+    return data
+
+
 def read_object(path, maximum=8 << 20):
-    require(identity(path)[2] <= maximum, "JSON artefact exceeds the bounded audit size")
-    return strict_json(Path(path).read_text(encoding="utf-8"))
+    return strict_json(read_bounded(path, maximum, "JSON").decode("utf-8"))
 
 
 def table(path, header, strings, signed=(), maximum_rows=MAX_ROWS, maximum_bytes=64 << 20):
-    require(identity(path)[2] <= maximum_bytes, "CSV artefact exceeds the bounded audit size")
-    text = Path(path).read_text(encoding="ascii")
+    text = read_bounded(path, maximum_bytes, "CSV").decode("ascii")
     require('"' not in text and "\x00" not in text, "quoted or NUL CSV fields are unsupported")
     lines = text.splitlines()
     require(lines and tuple(lines[0].split(',')) == tuple(header), "CSV header mismatch")
