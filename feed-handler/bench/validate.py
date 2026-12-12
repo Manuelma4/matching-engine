@@ -181,8 +181,10 @@ def main():
         checks["census_frame_lengths"] = bool(rows) and all(
             code in LENGTHS and int(size) == counts[code] * (LENGTHS[code] + 2)
             for code, _, size in rows)
+        framed_bytes = sum(int(size) for _, _, size in rows)
         checks["census_byte_identity"] = ("== file size" in ctext and
-                                         field(r"^file bytes\s+(\d+)", ctext) == census["raw_bytes"])
+                                         field(r"^file bytes\s+(\d+)", ctext) == census["raw_bytes"] and
+                                         census["raw_bytes"] - framed_bytes in (0, 2))
         checks["no_trailing_bytes"] = all(field(r"^trailing\s+(\d+)", text) == 0
                                           for text in (ctext, rtext))
         checks["system_C_seen"] = bool(re.search(r"^end of messages\s+seen$", rtext, re.MULTILINE))
