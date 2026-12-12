@@ -168,16 +168,18 @@ def read_snapshots(path, label, errors, interval_ns=INTERVAL_NS):
                 if len(cells) != len(HEADER) or any(not INTEGER.fullmatch(cell) for cell in cells):
                     raise ValueError(f"malformed integer row at line {line_number}")
                 values = tuple(map(int, cells))
-                if any(not -(1 << 63) <= value < (1 << 63) for value in values):
-                    raise ValueError(f"integer outside signed 64-bit range at line {line_number}")
                 ts, ask, ask_size, bid, bid_size = values
+                if any(not -(1 << 63) <= value < (1 << 63) for value in (ts, ask, bid)):
+                    raise ValueError(f"integer outside signed 64-bit range at line {line_number}")
+                if not uint(ask_size) or not uint(bid_size):
+                    raise ValueError(f"share size outside unsigned 64-bit range at line {line_number}")
                 if ts <= 0 or ts % interval_ns:
                     raise ValueError(f"timestamp outside the requested time grid at line {line_number}")
                 if rows and ts - rows[-1][0] != interval_ns:
                     raise ValueError(f"duplicate, missing or out-of-order grid point at line {line_number}")
                 for price, size, absent in ((ask, ask_size, 9999999999),
                                             (bid, bid_size, -9999999999)):
-                    if size < 0 or (size == 0 and price != absent) or (
+                    if (size == 0 and price != absent) or (
                             size > 0 and not 0 < price <= 0xffffffff):
                         raise ValueError(f"invalid empty-side sentinel or quote at line {line_number}")
                 rows.append(values)

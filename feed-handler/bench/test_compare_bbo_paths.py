@@ -161,6 +161,24 @@ class ComparisonPaths(unittest.TestCase):
 
 
 class ComparisonSnapshotEncoding(unittest.TestCase):
+    def test_snapshot_shares_use_the_unsigned_producer_range(self):
+        from compare_bbo import HEADER, read_snapshots
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "snapshots.csv"
+            header = ",".join(HEADER) + "\n"
+            for shares in ((1 << 64) - 1, 1 << 64):
+                with self.subTest(shares=shares):
+                    path.write_text(header + f"1000000000,200,{shares},100,{shares}\n", encoding="ascii")
+                    errors = []
+                    rows = read_snapshots(path, "local", errors)
+                    if shares < 1 << 64:
+                        self.assertEqual(rows, [(1000000000, 200, shares, 100, shares)])
+                        self.assertEqual(errors, [])
+                    else:
+                        self.assertEqual(rows, [])
+                        self.assertTrue(errors)
+
     def test_non_ascii_snapshot_uses_a_stable_diagnostic(self):
         from compare_bbo import HEADER, read_snapshots
 
