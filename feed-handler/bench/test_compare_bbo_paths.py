@@ -178,6 +178,22 @@ class ComparisonSnapshotEncoding(unittest.TestCase):
 
 
 class ComparisonSummaryNumbers(unittest.TestCase):
+    def test_reference_cannot_apply_more_messages_than_it_reads(self):
+        from compare_bbo import validate_summary
+
+        summary = {
+            "messages_read": 5, "snapshots_written": 1,
+            "unknown_refs": 0, "resting_orders": 0, "resting_shares": 0,
+            "system_event": "C", "best_bid": None, "best_ask": None,
+        }
+        for applied in (4, 5, 6):
+            with self.subTest(applied=applied):
+                errors = []
+                document = dict(summary, messages_applied=applied)
+                self.assertEqual(validate_summary(document, "reference", "TEST", 100, errors), applied <= 5)
+                expected = [] if applied <= 5 else ["reference: messages_applied cannot exceed messages_read"]
+                self.assertEqual(errors, expected)
+
     def test_numeric_extensions_must_be_finite(self):
         import compare_bbo
 

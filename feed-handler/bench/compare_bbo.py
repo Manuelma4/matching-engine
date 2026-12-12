@@ -141,6 +141,10 @@ def validate_summary(summary, label, symbol, raw_bytes, errors, interval_ns=INTE
         for field in ("messages_read", "messages_applied", "snapshots_written"):
             if not uint(summary.get(field), 1):
                 problems.append(f"{field} must be a positive integer")
+        messages_read = summary.get("messages_read")
+        messages_applied = summary.get("messages_applied")
+        if uint(messages_read, 1) and uint(messages_applied, 1) and messages_applied > messages_read:
+            problems.append("messages_applied cannot exceed messages_read")
         for field in ("unknown_refs", "resting_orders", "resting_shares"):
             if not uint(summary.get(field)) or summary.get(field) != 0:
                 problems.append(f"{field} must be integer zero")
