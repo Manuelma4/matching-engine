@@ -168,7 +168,7 @@ def main():
         counts = {code: int(count) for code, count, _ in rows}
         if len(counts) != len(rows):
             raise ValueError("duplicate census message type")
-        c_messages = field(r"^messages\s+(\d+)", ctext)
+        c_messages = field(r"^messages[ \t]+([0-9]+)[ \t]*$", ctext)
         r_messages = field(r"^messages\s+(\d+)", rtext)
         evidence["summary"] = {
             "messages": c_messages, "message_counts": counts,
@@ -183,7 +183,7 @@ def main():
             for code, _, size in rows)
         framed_bytes = sum(int(size) for _, _, size in rows)
         checks["census_byte_identity"] = ("== file size" in ctext and
-                                         field(r"^file bytes\s+(\d+)", ctext) == census["raw_bytes"] and
+                                         field(r"^file bytes[ \t]+([0-9]+)[ \t]*$", ctext) == census["raw_bytes"] and
                                          census["raw_bytes"] - framed_bytes in (0, 2))
         checks["no_trailing_bytes"] = all(field(r"^trailing\s+(\d+)", text) == 0
                                           for text in (ctext, rtext))

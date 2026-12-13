@@ -10,6 +10,27 @@ from test_validate_anomalies import CENSUS, COUNTS, REPLAY, SCRIPT
 
 
 class CensusCounts(unittest.TestCase):
+    def test_census_totals_do_not_accept_numeric_prefixes(self):
+        for label, changed in (
+            ("file bytes", CENSUS.replace("file bytes  16", "file bytes  16.5")),
+            ("messages", CENSUS.replace("messages    1", "messages    1garbage")),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "sample.gz"
+                source.write_bytes(gzip.compress(b"x" * 16))
+                for name, report in (("itch_census", changed), ("itch_replay", REPLAY.format(anomalies=COUNTS))):
+                    tool = root / name
+                    tool.write_text(f"#!/bin/sh\ncat >/dev/null\ncat <<'REPORT'\n{report}REPORT\n", encoding="utf-8")
+                    tool.chmod(0o755)
+                output = root / "evidence"
+                command = [sys.executable, str(SCRIPT), str(source), "--bin-dir", str(root), "--output", str(output)]
+                result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                evidence = json.loads((output / "validation.json").read_text(encoding="utf-8"))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertFalse(evidence["checks"]["reports_parseable"])
+                self.assertIn(label, evidence["report_error"])
+
     def test_frame_sum_accounts_for_only_the_optional_two_byte_end_record(self):
         for size in (14, 15, 16, 18):
             with self.subTest(size=size), tempfile.TemporaryDirectory() as directory:
