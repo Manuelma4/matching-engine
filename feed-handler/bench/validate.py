@@ -189,6 +189,9 @@ def main():
                                           for text in (ctext, rtext))
         checks["system_C_seen"] = bool(re.search(r"^end of messages\s+seen$", rtext, re.MULTILINE))
         checks["book_empty_at_end"] = evidence["summary"]["live_orders_at_end"] == 0
+        checks["no_records_after_end"] = field(
+            r"^after end[ \t]+([0-9]+) records after session end[ \t]*$", rtext
+        ) == 0
         anomalies = REPLAY_ANOMALIES.fullmatch(field(r"^anomalies\s+(.+)$", rtext, str))
         checks["no_replay_anomalies"] = anomalies is not None and all(int(value) == 0 for value in anomalies.groups())
     except ValueError as exc:

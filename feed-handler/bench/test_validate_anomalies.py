@@ -20,6 +20,7 @@ live at end     0 orders
 end of messages seen
 anomalies       {anomalies}
 trailing        0 bytes outside complete frames
+after end       0 records after session end
 book hash       0123456789abcdef
 """
 COUNTS = (
@@ -57,6 +58,33 @@ class AnomalyEvidence(unittest.TestCase):
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     self.assertFalse(evidence["checks"]["reports_parseable"])
                     self.assertIn(label, evidence["report_error"])
+
+    def test_report_must_confirm_no_records_after_session_end(self):
+        for label, line, expected in (
+            ("clean", "after end       0 records after session end\n", 0),
+            ("nonzero", "after end       1 records after session end\n", 1),
+            ("missing", "", 1),
+            ("malformed", "after end       0.5 records after session end\n", 1),
+        ):
+            with self.subTest(field=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                archive = root / "synthetic.gz"
+                archive.write_bytes(gzip.compress(b"x" * 16))
+                output = root / "evidence"
+                replay = REPLAY.format(anomalies=COUNTS).replace("after end       0 records after session end\n", line)
+                for tool, report in (("itch_census", CENSUS), ("itch_replay", replay)):
+                    path = root / tool
+                    path.write_text(f"#!/bin/sh\ncat >/dev/null\ncat <<'REPORT'\n{report}REPORT\n", encoding="utf-8")
+                    path.chmod(0o755)
+                command = [sys.executable, str(SCRIPT), str(archive), "--bin-dir", str(root), "--output", str(output)]
+                result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                evidence = json.loads((output / "validation.json").read_text(encoding="utf-8"))
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                if label in ("clean", "nonzero"):
+                    self.assertEqual(evidence["checks"]["no_records_after_end"], expected == 0)
+                else:
+                    self.assertFalse(evidence["checks"]["reports_parseable"])
+                    self.assertIn("after end", evidence["report_error"])
 
     def test_requires_named_counts_for_every_replay_anomaly(self):
         for label, counters, expected in (
