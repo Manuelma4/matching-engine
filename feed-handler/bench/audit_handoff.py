@@ -16,6 +16,7 @@ import re
 import stat
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent.parent
 LIMIT = 1_000_000_000
@@ -785,7 +786,13 @@ def main(argv=None):
             report["errors"].append(str(error))
         # Publish only after the final clean-source snapshot, so our own new
         # aggregate cannot make a previously clean checkout appear dirty.
-        write_json(report_path, report)
+        try:
+            with TemporaryDirectory(dir=report_path.parent, prefix=".handoff-report-") as directory:
+                staged = Path(directory) / report_path.name
+                write_json(staged, report)
+                os.link(staged, report_path)
+        except (OSError, ValueError) as error:
+            parser.error(f"cannot publish handoff audit report: {error}")
     if not report["passed"]:
         print("Handoff audit failed; see the aggregate report and private run logs", file=sys.stderr)
     return 0 if report["passed"] else 1

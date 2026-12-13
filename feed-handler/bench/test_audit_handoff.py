@@ -39,6 +39,30 @@ class HandoffReportArguments(unittest.TestCase):
             capture_output=True, text=True, check=False,
         )
 
+    def test_incomplete_aggregate_write_leaves_no_public_report(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        from audit_handoff import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "report.json"
+            args = ["--window-evidence", str(root / "missing.json"), "--projection-dir", str(root / "projections"),
+                    "--simulator", str(root / "simulator"), "--output", str(root / "private"),
+                    "--report", str(report)]
+
+            def interrupted(path, _value):
+                path.write_bytes(b'{"unfinished":')
+                raise OSError("test interrupted the aggregate write")
+
+            with patch("audit_handoff.write_json", side_effect=interrupted), redirect_stderr(StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as failure:
+                    main(args)
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn("cannot publish handoff audit report", stderr.getvalue())
+            self.assertEqual(list(root.iterdir()), [])
+
     def test_existing_reports_and_dangling_links_are_preserved(self):
         for kind in ("file", "symlink"):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
