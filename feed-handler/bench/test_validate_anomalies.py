@@ -29,6 +29,35 @@ COUNTS = (
 
 
 class AnomalyEvidence(unittest.TestCase):
+    def test_malformed_replay_counters_cannot_certify_empty_book(self):
+        for label, valid, malformed in (
+            ("messages", "messages        1", "messages        1.9 in 0.001 s"),
+            ("peak orders", "peak orders     0", "peak orders     0.5"),
+            ("live at end", "live at end     0 orders", "live at end     0.5 orders"),
+            ("trailing", "trailing        0 bytes", "trailing        0.5 bytes"),
+            ("timed messages", "messages        1", "messages        1 in 0.001 s (0.0 M msg/s, 1000000.0 ns/msg)"),
+        ):
+            with self.subTest(field=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                archive = root / "synthetic.gz"
+                archive.write_bytes(gzip.compress(b"x" * 16))
+                output = root / "evidence"
+                replay = REPLAY.format(anomalies=COUNTS).replace(valid, malformed)
+                for tool, report in (("itch_census", CENSUS), ("itch_replay", replay)):
+                    path = root / tool
+                    path.write_text(f"#!/bin/sh\ncat >/dev/null\ncat <<'REPORT'\n{report}REPORT\n", encoding="utf-8")
+                    path.chmod(0o755)
+                command = [sys.executable, str(SCRIPT), str(archive), "--bin-dir", str(root), "--output", str(output)]
+                result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                evidence = json.loads((output / "validation.json").read_text(encoding="utf-8"))
+                if label == "timed messages":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(evidence["passed"])
+                else:
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertFalse(evidence["checks"]["reports_parseable"])
+                    self.assertIn(label, evidence["report_error"])
+
     def test_requires_named_counts_for_every_replay_anomaly(self):
         for label, counters, expected in (
             ("complete", COUNTS, 0),

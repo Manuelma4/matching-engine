@@ -169,12 +169,12 @@ def main():
         if len(counts) != len(rows):
             raise ValueError("duplicate census message type")
         c_messages = field(r"^messages[ \t]+([0-9]+)[ \t]*$", ctext)
-        r_messages = field(r"^messages\s+(\d+)", rtext)
+        r_messages = field(r"^messages[ \t]+([0-9]+)(?:[ \t]+in[ \t]+[^\r\n]+)?[ \t]*$", rtext)
         evidence["summary"] = {
             "messages": c_messages, "message_counts": counts,
             "raw_bytes": census["raw_bytes"], "raw_sha256": census["raw_sha256"],
-            "peak_orders": field(r"^peak orders\s+(\d+)", rtext),
-            "live_orders_at_end": field(r"^live at end\s+(\d+)", rtext),
+            "peak_orders": field(r"^peak orders[ \t]+([0-9]+)[ \t]*$", rtext),
+            "live_orders_at_end": field(r"^live at end[ \t]+([0-9]+) orders[ \t]*$", rtext),
             "final_book_hash": field(r"^book hash[ \t]+([0-9a-f]{16})[ \t]*$", rtext, str),
         }
         checks["same_message_count"] = c_messages == r_messages == sum(counts.values()) > 0
@@ -185,7 +185,7 @@ def main():
         checks["census_byte_identity"] = ("== file size" in ctext and
                                          field(r"^file bytes[ \t]+([0-9]+)[ \t]*$", ctext) == census["raw_bytes"] and
                                          census["raw_bytes"] - framed_bytes in (0, 2))
-        checks["no_trailing_bytes"] = all(field(r"^trailing\s+(\d+)", text) == 0
+        checks["no_trailing_bytes"] = all(field(r"^trailing[ \t]+([0-9]+) bytes outside complete frames[ \t]*$", text) == 0
                                           for text in (ctext, rtext))
         checks["system_C_seen"] = bool(re.search(r"^end of messages\s+seen$", rtext, re.MULTILINE))
         checks["book_empty_at_end"] = evidence["summary"]["live_orders_at_end"] == 0
