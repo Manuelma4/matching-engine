@@ -19,7 +19,8 @@ import re
 import subprocess
 import sys
 
-
+# The shortest ITCH 5.0 messages (S and W) have 12 payload bytes.
+MIN_FRAME_BYTES = 2 + 12
 MAX_SUMMARY_BYTES = 1024 * 1024
 JOURNAL_NAMES = ("day-1.jnl", "day-2.jnl")
 CREATION_RUNS = ("create-1", "create-2")
@@ -124,7 +125,7 @@ def validate_replay(report, source_bytes, source_hash, every, raw, blocks):
 def checkpoint_summary(path, report, every):
     messages = report["messages"]
     count = nonempty = max_live = 0
-    previous_offset = 0
+    previous_sequence = previous_offset = 0
     with path.open(newline="") as stream:
         rows = csv.DictReader(stream)
         if rows.fieldnames != ["sequence", "source_offset", "timestamp_ns", "live_orders",
@@ -140,9 +141,11 @@ def checkpoint_summary(path, report, every):
             if (sequence != min(count * every, messages) or not previous_offset < offset <= report["input_bytes"] or
                     not 0 <= timestamp < (1 << 48) or not 0 <= live <= report["peak_orders"]):
                 raise ValueError("unexpected checkpoint sequence, source offset or value")
+            if offset - previous_offset < (sequence - previous_sequence) * MIN_FRAME_BYTES:
+                raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
             if not all(re.fullmatch(r"[0-9a-f]{16}", row[key]) for key in ("book_hash", "state_hash")):
                 raise ValueError("malformed checkpoint fingerprint")
-            previous_offset = offset
+            previous_sequence, previous_offset = sequence, offset
             nonempty += live != 0
             max_live = max(max_live, live)
     if count != (messages + every - 1) // every or messages <= 0:

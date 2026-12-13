@@ -74,15 +74,39 @@ class JournalValidationArguments(unittest.TestCase):
 
 
 class JournalCheckpointEvidence(unittest.TestCase):
+    def test_checkpoint_offsets_leave_space_for_every_declared_frame(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        report = {"messages": 3, "input_bytes": 44, "end_records": 1, "peak_orders": 1,
+                  "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
+        header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+
+            def write(intermediate):
+                rows = [header, f"2,{intermediate},0,1,{fingerprint},{fingerprint}",
+                        f"3,42,10,0,{fingerprint},{fingerprint}"]
+                path.write_text("\n".join(rows) + "\n")
+
+            write(28)
+            self.assertEqual(checkpoint_summary(path, report, 2)["rows"], 2)
+            for impossible in (27, 29):
+                with self.subTest(intermediate=impossible):
+                    write(impossible)
+                    with self.assertRaisesRegex(ValueError, "offset span cannot hold"):
+                        checkpoint_summary(path, report, 2)
+
     def test_checkpoint_rows_require_canonical_unsigned_fields(self):
         from validate_journal import checkpoint_summary
 
         fingerprint = "1234567890abcdef"
-        report = {"messages": 2, "input_bytes": 28, "end_records": 1, "peak_orders": 1,
+        report = {"messages": 2, "input_bytes": 30, "end_records": 1, "peak_orders": 1,
                   "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
         header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
-        first = ["1", "12", "0", "1"]
-        final = ["2", "26", "10", "0"]
+        first = ["1", "14", "0", "1"]
+        final = ["2", "28", "10", "0"]
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "checkpoints.csv"
