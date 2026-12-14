@@ -95,7 +95,7 @@ def run(command, output, name, *, timeout=None):
     return report
 
 
-def validate_replay(report, source_bytes, source_hash, every, raw, blocks):
+def validate_replay(report, source_bytes, source_hash, every, raw, blocks, max_orders):
     integers = ("schema_version", "fingerprint_version", "journal_blocks", "messages", "records",
         "input_bytes", "consumed_bytes", "checkpoint_every", "checkpoints", "final_orders", "peak_orders",
         "adds", "executions", "executed_shares", "non_printable_shares", "trade_shares", "cross_shares",
@@ -114,6 +114,8 @@ def validate_replay(report, source_bytes, source_hash, every, raw, blocks):
             report["input_bytes"] != source_bytes or report["consumed_bytes"] != source_bytes or
             report["checkpoint_every"] != every or report["final_orders"] != 0):
         raise ValueError("replay is not a complete clean day with the requested checkpoint coverage")
+    if type(report.get("max_orders")) is not int or report["max_orders"] != max_orders or report["peak_orders"] > max_orders:
+        raise ValueError("Replay summary does not match the requested order capacity")
     for key in ("unknown_ref", "duplicate_ref", "share_underflow", "capacity", "invalid_side",
                 "locate_mismatch", "unknown_type", "bad_length", "after_end", "trailing_bytes"):
         if report[key] != 0:
@@ -237,7 +239,7 @@ def main():
                        "--checkpoints", csv_path, *(["--raw"] if raw else []), path]
             summary = run(command, output, name, timeout=args.stage_timeout)
             validate_replay(summary, original[2], source_hash, args.checkpoint_every, raw,
-                            0 if raw else created[0]["blocks"])
+                            0 if raw else created[0]["blocks"], args.max_orders)
             checkpoint = checkpoint_summary(csv_path, summary, args.checkpoint_every)
             if summary.get("checkpoints") != checkpoint["rows"]:
                 raise ValueError(f"{name} checkpoint count differs from its summary")

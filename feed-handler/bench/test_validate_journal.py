@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import tempfile
@@ -93,6 +94,20 @@ class JournalValidationArguments(unittest.TestCase):
 
 
 class JournalCheckpointEvidence(unittest.TestCase):
+    def test_summary_covers_the_requested_order_capacity(self):
+        from validate_journal import validate_replay
+
+        evidence = VALIDATOR.parents[1] / "docs/validation/2026-10-22-journal/canonical_journal.json"
+        report = json.loads(evidence.read_text())["runs"]["raw"]["summary"]
+        capacity = report["peak_orders"]
+        report["max_orders"] = capacity
+        inputs = (report["input_bytes"], "", report["checkpoint_every"], True, 0)
+        validate_replay(report, *inputs, capacity)
+        for changes in ({"max_orders": capacity + 1}, {"peak_orders": capacity + 1}, {"max_orders": True}):
+            with self.subTest(changes=changes):
+                with self.assertRaisesRegex(ValueError, "requested order capacity"):
+                    validate_replay({**report, **changes}, *inputs, capacity)
+
     def test_checkpoint_offsets_leave_space_for_every_declared_frame(self):
         from validate_journal import checkpoint_summary
 
