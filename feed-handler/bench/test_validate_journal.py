@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 VALIDATOR = Path(__file__).with_name("validate_journal.py")
@@ -10,6 +11,24 @@ FEED = VALIDATOR.parents[2] / "tests/fixtures/itch-census/valid-frame.bin"
 
 
 class JournalValidationArguments(unittest.TestCase):
+    def test_report_write_failure_does_not_publish_partial_evidence(self):
+        import validate_journal
+
+        def interrupted_write(_evidence, stream, **_kwargs):
+            stream.write('{"passed":')
+            raise OSError("test write error")
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "reports"
+            report = Path(directory) / "evidence.json"
+            args = [str(VALIDATOR), str(FEED), "--replay-tool", sys.executable,
+                    "--output", str(output), "--report", str(report), "--expected-sha256", "0" * 64]
+            with (patch.object(sys, "argv", args), patch.object(validate_journal.json, "dump", interrupted_write),
+                  self.assertRaises((OSError, SystemExit))):
+                validate_journal.main()
+            self.assertFalse(report.exists())
+            self.assertEqual(list(Path(directory).iterdir()), [output])
+
     def test_out_of_range_checkpoint_spacing_leaves_no_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "reports"

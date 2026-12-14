@@ -18,6 +18,7 @@ import platform
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 # The shortest ITCH 5.0 messages (S and W) have 12 payload bytes.
 MIN_FRAME_BYTES = 2 + 12
@@ -262,9 +263,15 @@ def main():
         evidence["passed"] = bool(checks) and all(checks.values())
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
         evidence["error"] = f"{type(exc).__name__}: {exc}"
-    with report_path.open("x") as stream:
-        json.dump(evidence, stream, indent=2, allow_nan=False)
-        stream.write("\n")
+    try:
+        with TemporaryDirectory(dir=report_path.parent, prefix=".journal-report-") as directory:
+            staged = Path(directory) / report_path.name
+            with staged.open("x", encoding="utf-8") as stream:
+                json.dump(evidence, stream, indent=2, allow_nan=False)
+                stream.write("\n")
+            os.link(staged, report_path)
+    except OSError as error:
+        parser.error(f"Cannot publish journal report: {error}")
     print(f"{'PASS' if evidence['passed'] else 'FAIL'}: {report_path}")
     return 0 if evidence["passed"] else 1
 
