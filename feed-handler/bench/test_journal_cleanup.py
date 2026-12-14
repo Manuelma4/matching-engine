@@ -12,6 +12,30 @@ import journal
 
 
 class JournalCleanup(unittest.TestCase):
+    def test_creation_rejects_an_input_path_replaced_during_verification(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            input_dir = root / "raw"
+            input_dir.mkdir()
+            source = input_dir / "input.bin"
+            source.write_bytes(b"synthetic journal input")
+            output = root / "output.jnl"
+            verify = journal.verify
+
+            def replace_input_after_read(path):
+                report = verify(path)
+                input_dir.rename(root / "retained")
+                input_dir.mkdir()
+                source.write_bytes(b"different input")
+                return report
+
+            with patch.object(journal, "verify", side_effect=replace_input_after_read):
+                with self.assertRaisesRegex(journal.JournalError, "raw input path changed"):
+                    journal.create(source, output)
+            self.assertFalse(output.exists())
+            self.assertEqual(source.read_bytes(), b"different input")
+            self.assertEqual((root / "retained" / source.name).read_bytes(), b"synthetic journal input")
+
     def test_creation_reports_the_original_verification_error_when_cleanup_fails(self):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)

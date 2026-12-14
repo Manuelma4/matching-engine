@@ -211,6 +211,12 @@ def create(input_path, output_path):
             report = verify(output_path)
             if identity(os.fstat(source.fileno())) != identity(before):
                 raise JournalError("raw input changed before journal verification completed")
+            try:
+                current = input_path.stat()
+            except FileNotFoundError as error:
+                raise JournalError("raw input path changed before journal verification completed") from error
+            if identity(current) != identity(before):
+                raise JournalError("raw input path changed before journal verification completed")
             if report["source_bytes"] != source_bytes or report["source_sha256"] != source_hash.hexdigest():
                 raise JournalError("verified journal does not match the observed input bytes")
             report.update(operation="create", input=str(input_path))

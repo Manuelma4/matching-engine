@@ -78,7 +78,8 @@ The original `R` directory messages preserve the day's locate-to-symbol mapping.
 The Python [journal utility](../bench/journal.py) verifies structure, counts, canonical
 packing and CRC-32, then recomputes SHA-256 over the recovered source bytes and compares
 it with the footer. It also reports a SHA-256 of the complete journal. Successful
-creation independently verifies the completed file before reporting success.
+creation independently verifies the completed file and checks that the resolved
+source path still names the input file it read before reporting success.
 
 The C++ [container preflight](../src/journal.cpp) checks structure and CRC-32 before
 the [reader](../include/itch/journal.hpp) exposes any messages. It reads the stored
