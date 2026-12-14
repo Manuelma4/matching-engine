@@ -12,6 +12,31 @@ import journal
 
 
 class JournalCleanup(unittest.TestCase):
+    def test_verification_rejects_a_journal_path_replaced_during_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "input.bin"
+            source.write_bytes(b"synthetic journal input")
+            directory = root / "journals"
+            directory.mkdir()
+            path = directory / "output.jnl"
+            journal.create(source, path)
+            inspect = journal.regular_file
+            original = path.read_bytes()
+
+            def replace_directory(stream, label):
+                info = inspect(stream, label)
+                directory.rename(root / "retained")
+                directory.mkdir()
+                path.write_bytes(b"another journal")
+                return info
+
+            with patch.object(journal, "regular_file", side_effect=replace_directory):
+                with self.assertRaisesRegex(journal.JournalError, "journal path changed"):
+                    journal.verify(path)
+            self.assertEqual(path.read_bytes(), b"another journal")
+            self.assertEqual((root / "retained" / path.name).read_bytes(), original)
+
     def test_creation_rejects_an_input_path_replaced_during_verification(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

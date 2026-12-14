@@ -38,6 +38,13 @@ def identity(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
+def path_identity_matches(path, expected):
+    try:
+        return identity(path.stat()) == identity(expected)
+    except FileNotFoundError:
+        return False
+
+
 def regular_file(stream, label):
     info = os.fstat(stream.fileno())
     if not stat.S_ISREG(info.st_mode):
@@ -137,6 +144,8 @@ def verify(path):
                 raise JournalError("trailing bytes after the mandatory footer")
             if identity(os.fstat(stream.fileno())) != identity(before):
                 raise JournalError("journal changed during verification")
+            if not path_identity_matches(path, before):
+                raise JournalError("journal path changed during verification")
             if journal_bytes != before.st_size:
                 raise JournalError("journal byte count does not match its regular-file size")
             return {"schema_version": 1, "operation": "verify", "passed": True,
@@ -211,11 +220,7 @@ def create(input_path, output_path):
             report = verify(output_path)
             if identity(os.fstat(source.fileno())) != identity(before):
                 raise JournalError("raw input changed before journal verification completed")
-            try:
-                current = input_path.stat()
-            except FileNotFoundError as error:
-                raise JournalError("raw input path changed before journal verification completed") from error
-            if identity(current) != identity(before):
+            if not path_identity_matches(input_path, before):
                 raise JournalError("raw input path changed before journal verification completed")
             if report["source_bytes"] != source_bytes or report["source_sha256"] != source_hash.hexdigest():
                 raise JournalError("verified journal does not match the observed input bytes")
