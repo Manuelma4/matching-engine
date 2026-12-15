@@ -37,6 +37,11 @@ quotes on other venues, hidden liquidity, full depth, order counts at the touch 
 queue priority. The external CSV exposes prices and aggregate shares only. Fixed time grids leave the states between samples unverified, even when every
 sampled quote agrees.
 
+The local summary must report at least two peak live orders if any sample shows
+both a bid and an ask. The peak cannot exceed the number of input messages.
+These bounds can catch an inconsistent summary even when both CSV files agree.
+Aggregate sizes alone cannot establish the exact peak.
+
 ## The sampling clock is part of the contract
 
 Timestamps are integer nanoseconds since Eastern midnight as carried by ITCH. The

@@ -256,51 +256,66 @@ class ComparisonSummaryNumbers(unittest.TestCase):
 
 
 class ComparisonEvidenceIdentity(unittest.TestCase):
+    def test_peak_order_count_must_cover_visible_sides_without_exceeding_messages(self):
+        for peak, two_sided, valid in ((1, False, True), (1, True, False), (2, True, True), (11, True, False)):
+            with self.subTest(peak=peak, two_sided=two_sided):
+                result, _, _ = self.compare_fixture(peak=peak, two_sided=two_sided)
+                self.assertEqual(result["passed"], valid, result["errors"])
+                self.assertEqual(result["checks"]["local_peak_orders_consistent"], valid)
+
     def test_hashes_are_bound_to_the_outputs_read_for_the_comparison(self):
-        from unittest.mock import patch
-
-        import compare_bbo as bbo
-
         for replaced in (None, "local.csv", "reference.json"):
-            with self.subTest(replaced=replaced), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                local_csv, reference_csv, local_summary, reference_summary = (
-                    root / name for name in ("local.csv", "reference.csv", "local.json", "reference.json")
-                )
-                for path in (local_csv, reference_csv):
-                    path.write_text(",".join(bbo.HEADER) + "\n1000000000,200,12,100,10\n")
-                local_summary.write_text(json.dumps({
-                    **dict.fromkeys(bbo.ANOMALIES, 0), "schema_version": 1, "locate": 1, "messages": 10,
-                    "input_bytes": 100, "snapshots_written": 1, "first_snapshot_ns": 10**9,
-                    "last_snapshot_ns": 10**9, "first_accepted_timestamp_ns": 1, "last_accepted_timestamp_ns": 10**9,
-                    "next_snapshot_ns": 2 * 10**9, "interval_ns": 10**9, "peak_orders": 2,
-                    "final_orders": 0, "anomalies": 0, "passed": True, "strict_passed": True,
-                    "end_of_messages": True, "symbol": "TEST",
-                }))
-                reference_summary.write_text(json.dumps({
-                    "messages_read": 10, "messages_applied": 5, "snapshots_written": 1, "unknown_refs": 0,
-                    "resting_orders": 0, "resting_shares": 0, "system_event": "C", "best_bid": None, "best_ask": None,
-                }))
-
-                def against_replacement(reader):
-                    def read(path, *args, **kwargs):
-                        result = reader(path, *args, **kwargs)
-                        if path.name == replaced:
-                            substitute = root / "updated"
-                            substitute.write_bytes(path.read_bytes() + b"\n")
-                            substitute.replace(path)
-                        return result
-                    return read
-
-                with patch.object(bbo, "read_snapshots", against_replacement(bbo.read_snapshots)), \
-                        patch.object(bbo, "read_summary", against_replacement(bbo.read_summary)):
-                    result = bbo.compare_outputs(local_csv, reference_csv, local_summary, reference_summary,
-                                                 "TEST", 100, root / "discrepancies.csv")
+            with self.subTest(replaced=replaced):
+                result, csv_hash, summary_identity = self.compare_fixture(replaced=replaced)
                 self.assertEqual(result["passed"], replaced is None, result["errors"])
                 if replaced == "local.csv":
                     self.assertNotIn("sha256", result["snapshots"]["local"])
                 elif replaced == "reference.json":
                     self.assertNotIn("reference", result["summary_files"])
                 else:
-                    self.assertEqual(result["snapshots"]["local"]["sha256"], bbo.sha256_file(local_csv)["sha256"])
-                    self.assertEqual(result["summary_files"]["reference"], bbo.sha256_file(reference_summary))
+                    self.assertEqual(result["snapshots"]["local"]["sha256"], csv_hash)
+                    self.assertEqual(result["summary_files"]["reference"], summary_identity)
+
+    def compare_fixture(self, *, replaced=None, peak=2, two_sided=True):
+        from unittest.mock import patch
+
+        import compare_bbo as bbo
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            local_csv, reference_csv, local_summary, reference_summary = (
+                root / name for name in ("local.csv", "reference.csv", "local.json", "reference.json")
+            )
+            for path in (local_csv, reference_csv):
+                bid = "100,10" if two_sided else "-9999999999,0"
+                path.write_text(",".join(bbo.HEADER) + f"\n1000000000,200,12,{bid}\n")
+            local_summary.write_text(json.dumps({
+                **dict.fromkeys(bbo.ANOMALIES, 0), "schema_version": 1, "locate": 1, "messages": 10,
+                "input_bytes": 100, "snapshots_written": 1, "first_snapshot_ns": 10**9,
+                "last_snapshot_ns": 10**9, "first_accepted_timestamp_ns": 1, "last_accepted_timestamp_ns": 10**9,
+                "next_snapshot_ns": 2 * 10**9, "interval_ns": 10**9, "peak_orders": peak,
+                "final_orders": 0, "anomalies": 0, "passed": True, "strict_passed": True,
+                "end_of_messages": True, "symbol": "TEST",
+            }))
+            reference_summary.write_text(json.dumps({
+                "messages_read": 10, "messages_applied": 5, "snapshots_written": 1, "unknown_refs": 0,
+                "resting_orders": 0, "resting_shares": 0, "system_event": "C", "best_bid": None, "best_ask": None,
+            }))
+
+            def against_replacement(reader):
+                def read(path, *args, **kwargs):
+                    result = reader(path, *args, **kwargs)
+                    if path.name == replaced:
+                        substitute = root / "updated"
+                        substitute.write_bytes(path.read_bytes() + b"\n")
+                        substitute.replace(path)
+                    return result
+                return read
+
+            with patch.object(bbo, "read_snapshots", against_replacement(bbo.read_snapshots)), \
+                    patch.object(bbo, "read_summary", against_replacement(bbo.read_summary)):
+                result = bbo.compare_outputs(local_csv, reference_csv, local_summary, reference_summary,
+                                             "TEST", 100, root / "discrepancies.csv")
+            csv_hash = bbo.sha256_file(local_csv)["sha256"]
+            summary_identity = bbo.sha256_file(reference_summary)
+            return result, csv_hash, summary_identity
