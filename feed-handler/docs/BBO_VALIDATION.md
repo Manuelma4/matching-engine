@@ -165,6 +165,7 @@ compiler or prove the provenance of every dependency in either executable.
 
 ## Rejecting misleading agreement
 
+Each physical snapshot CSV line is limited to 128 ASCII bytes.
 [compare_bbo.py](../bench/compare_bbo.py) rejects empty or malformed CSV/JSON, invalid
 integer ranges or sentinels, duplicate JSON keys, missing/extra grid points, truncated
 coverage and row counts inconsistent with either summary. Each JSON summary has a

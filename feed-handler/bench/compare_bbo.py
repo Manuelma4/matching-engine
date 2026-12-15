@@ -32,6 +32,7 @@ PINNED_SOURCES = {
 HEADER = ("ts", "ask_px_1", "ask_sz_1", "bid_px_1", "bid_sz_1")
 INTERVAL_NS = 1_000_000_000
 MAX_SUMMARY_BYTES = 1024 * 1024
+MAX_SNAPSHOT_LINE_BYTES = 128
 INTEGER = re.compile(r"-?(?:0|[1-9][0-9]*)\Z")
 SCOPE = ("Independent implementation comparison of Nasdaq single-venue displayed BBO "
          "on a fixed time grid. This is not NBBO, full-depth, queue-priority, "
@@ -157,11 +158,20 @@ def validate_summary(summary, label, symbol, raw_bytes, errors, interval_ns=INTE
     return not problems
 
 
+def bounded_snapshot_lines(stream):
+    line_number = 0
+    while line := stream.readline(MAX_SNAPSHOT_LINE_BYTES + 1):
+        line_number += 1
+        if len(line) > MAX_SNAPSHOT_LINE_BYTES:
+            raise ValueError(f"snapshot CSV line exceeds {MAX_SNAPSHOT_LINE_BYTES} bytes at line {line_number}")
+        yield line
+
+
 def read_snapshots(path, label, errors, interval_ns=INTERVAL_NS):
     rows = []
     try:
         with path.open(newline="", encoding="ascii") as stream:
-            reader = csv.reader(stream, strict=True)
+            reader = csv.reader(bounded_snapshot_lines(stream), strict=True)
             if tuple(next(reader, ())) != HEADER:
                 raise ValueError("CSV header must exactly match the five BBO columns")
             for line_number, cells in enumerate(reader, 2):

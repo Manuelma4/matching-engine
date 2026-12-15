@@ -179,6 +179,32 @@ class ComparisonSnapshotEncoding(unittest.TestCase):
                         self.assertEqual(rows, [])
                         self.assertTrue(errors)
 
+    def test_snapshot_parser_reads_physical_lines_with_a_byte_limit(self):
+        import io
+        from unittest.mock import patch
+
+        from compare_bbo import HEADER, read_snapshots
+
+        requests = []
+
+        class GuardedReader(io.StringIO):
+            def readline(self, size=-1):
+                requests.append(size)
+                if size < 0:
+                    raise AssertionError("snapshot rows must be read with a fixed limit")
+                return super().readline(size)
+
+        header = ",".join(HEADER) + "\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "snapshots.csv"
+            errors = []
+            text = header + "0" * 2048 + "\n"
+            with patch.object(Path, "open", return_value=GuardedReader(text)):
+                self.assertEqual(read_snapshots(path, "reference", errors), [])
+        self.assertEqual(len(requests), 2)
+        self.assertLessEqual(max(requests), 129)
+        self.assertEqual(errors, ["reference: snapshot CSV line exceeds 128 bytes at line 2"])
+
     def test_non_ascii_snapshot_uses_a_stable_diagnostic(self):
         from compare_bbo import HEADER, read_snapshots
 
