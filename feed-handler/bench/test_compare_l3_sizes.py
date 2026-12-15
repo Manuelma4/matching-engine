@@ -161,3 +161,43 @@ class SummaryReadBounds(unittest.TestCase):
                     read_summary(summary)
             opened.assert_called_once_with("rb")
             self.assertEqual(requests, [9])
+
+
+class SourceFrameSpacing(unittest.TestCase):
+    def test_prefix_offsets_account_for_frames_between_requested_states(self):
+        import json
+
+        from compare_l3 import VALIDATION_KEYS, read_summary
+
+        def state(state_id, sequence, offset):
+            empty = {"orders": 0, "levels": 0, "shares": 0, "best_price4": None}
+            return {
+                "state_id": state_id, "symbol": "TEST", "locate": 1,
+                "source": {"sequence": sequence, "frame_offset": offset,
+                           "frame_end_offset": offset + 14, "timestamp_ns": sequence,
+                           "type": "S", "body_bytes": 12},
+                "bid": empty, "ask": empty, "exported_orders": 0, "complete": True,
+            }
+
+        cases = [
+            ("valid", [(1, 0), (3, 28)], None),
+            ("first frame starts late", [(1, 1), (3, 29)], "frame spacing"),
+            ("unrecorded frame has no bytes", [(1, 0), (3, 14)], "frame spacing"),
+            ("consecutive frames have a gap", [(1, 0), (2, 15)], "frame spacing"),
+        ]
+        for name, points, error in cases:
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as directory:
+                states = [state(index, *point) for index, point in enumerate(points, 1)]
+                summary = {
+                    "schema_version": 1, "boundary": "post_message", "input_bytes": 128,
+                    "scanned_messages": points[-1][0], "consumed_prefix_bytes": points[-1][1] + 14,
+                    "validation_scope": "selected_symbols_only",
+                    "validation": dict.fromkeys(VALIDATION_KEYS, 0), "states": states, "passed": True,
+                }
+                path = Path(directory) / "summary.json"
+                path.write_text(json.dumps(summary))
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        read_summary(path)
+                else:
+                    self.assertEqual(read_summary(path), summary)
