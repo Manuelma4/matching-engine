@@ -85,6 +85,23 @@ def file_info(path):
     return {"bytes": before[2], "sha256": digest.hexdigest()}
 
 
+def validate_source_spacing(source, previous):
+    """Check source identity and physical room for omitted length-prefixed frames."""
+    if previous:
+        require(source["sequence"] >= previous["sequence"] and source["timestamp_ns"] >= previous["timestamp_ns"],
+                "requested source order decreases")
+        if source["sequence"] == previous["sequence"]:
+            require(source == previous, "source frame identities disagree at the same sequence")
+            return
+    prior_sequence = previous["sequence"] if previous else 0
+    prior_end = previous["frame_end_offset"] if previous else 0
+    omitted_frames = source["sequence"] - prior_sequence - 1
+    omitted_bytes = source["frame_offset"] - prior_end
+    # Every omitted frame has a two-byte length and a nonempty body.
+    require(3 * omitted_frames <= omitted_bytes <= (65535 + 2) * omitted_frames,
+            "source frame spacing disagrees with the sequence gap")
+
+
 def read_summary(path):
     require(stat_identity(path)[2] <= MAX_JSON_BYTES, "summary exceeds the bounded JSON size")
     with Path(path).open("rb") as stream:
@@ -130,19 +147,7 @@ def read_summary(path):
                 source["frame_end_offset"] <= summary["consumed_prefix_bytes"], "source boundary/type/length disagrees")
         require((symbol, source["sequence"]) not in selected, "duplicate requested symbol/source state")
         selected.add((symbol, source["sequence"]))
-        if previous:
-            require(source["sequence"] >= previous["sequence"] and source["timestamp_ns"] >= previous["timestamp_ns"],
-                    "requested source order decreases")
-        if previous and source["sequence"] == previous["sequence"]:
-            require(source == previous, "source frame identities disagree at the same sequence")
-        else:
-            prior_sequence = previous["sequence"] if previous else 0
-            prior_end = previous["frame_end_offset"] if previous else 0
-            omitted_frames = source["sequence"] - prior_sequence - 1
-            omitted_bytes = source["frame_offset"] - prior_end
-            # Every omitted frame has a two-byte length and a nonempty body.
-            require(3 * omitted_frames <= omitted_bytes <= (65535 + 2) * omitted_frames,
-                    "source frame spacing disagrees with the sequence gap")
+        validate_source_spacing(source, previous)
         previous = source
         require(state.get("complete") is True and state.get("truncated", False) is False,
                 "an incomplete or truncated state cannot pass")

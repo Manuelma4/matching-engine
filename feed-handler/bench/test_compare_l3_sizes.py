@@ -201,3 +201,34 @@ class SourceFrameSpacing(unittest.TestCase):
                         read_summary(path)
                 else:
                     self.assertEqual(read_summary(path), summary)
+
+    def test_retained_export_checks_space_for_frames_in_the_prefix(self):
+        import json
+
+        from compare_l3 import VALIDATION_KEYS
+        from identified_history import _export
+
+        inventory = b"""state_id,side,price4,fifo_rank,reference,shares
+1,B,10000,1,1,10
+1,B,10000,2,2,10
+1,B,9950,1,3,10
+1,S,10100,1,4,10
+"""
+        source = {"sequence": 8, "frame_offset": 250, "frame_end_offset": 288,
+                  "timestamp_ns": 10, "type": "A", "body_bytes": 36}
+        state = {
+            "state_id": 1, "symbol": "TEST", "locate": 1, "source": source, "complete": True,
+            "exported_orders": 4,
+            "bid": {"orders": 3, "levels": 2, "shares": 30, "best_price4": 10000},
+            "ask": {"orders": 1, "levels": 1, "shares": 10, "best_price4": 10100},
+        }
+        summary = {
+            "schema_version": 1, "boundary": "post_message", "input_bytes": 300,
+            "scanned_messages": 8, "consumed_prefix_bytes": 288, "validation_scope": "selected_symbols_only",
+            "validation": dict.fromkeys(VALIDATION_KEYS, 0), "states": [state], "passed": True,
+        }
+        self.assertEqual(_export(json.dumps(summary).encode(), inventory)["coverage"]["deep_multiorder_states"], 1)
+        source.update(frame_offset=0, frame_end_offset=38)
+        summary["consumed_prefix_bytes"] = 38
+        with self.assertRaisesRegex(ValueError, "source frame spacing"):
+            _export(json.dumps(summary).encode(), inventory)

@@ -191,9 +191,7 @@ def validate_binding(binding):
     require([point[1] for point in state_points] == list(range(1, len(state_points) + 1)), "checkpoint ids do not follow global source order")
     previous = None
     for _, _, source in state_points:
-        require(previous is None or (same(previous, source) if previous['sequence'] == source['sequence'] else
-                source['timestamp_ns'] >= previous['timestamp_ns'] and source['frame_offset'] >= previous['frame_end_offset']),
-                "combined checkpoint source clocks/spans regress")
+        l3.validate_source_spacing(source, previous)
         previous = source
     require(state_points[-1][2]['frame_end_offset'] == prefix['bytes'], "retained prefix does not end at the final requested state")
     return deepcopy(binding)
@@ -243,10 +241,7 @@ def _export(summary_blob, orders_blob):
         require(source['sequence'] <= summary['scanned_messages'] and source['frame_end_offset'] <= summary['consumed_prefix_bytes'], "L3 state exceeds prefix")
         require((state['symbol'], source['sequence']) not in selected, "duplicate L3 request")
         selected.add((state['symbol'], source['sequence']))
-        if previous:
-            require(source['timestamp_ns'] >= previous['timestamp_ns'] and
-                    ((same(source, previous)) if source['sequence'] == previous['sequence'] else
-                     source['sequence'] > previous['sequence'] and source['frame_offset'] >= previous['frame_end_offset']), "L3 source order regresses")
+        l3.validate_source_spacing(source, previous)
         previous = source
         inventory = grouped[index]
         _orders(inventory)

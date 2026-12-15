@@ -102,7 +102,7 @@ removed reference is never reused during the day.
 with its ordered rows, then compares both manifests and every ordered tuple exactly.
 The sequence and byte offsets must leave space for each omitted length-prefixed
 frame. Consecutive source frames must be adjacent, and the first frame starts at
-byte zero when the export includes it.
+byte zero when the export includes it. The retained-inventory reader applies the same checks before binding its checkpoints.
 Before hashing any input, it checks that each order CSV is at most 128 MiB and
 each summary JSON is at most 8 MiB. It accepts no tolerances and never sorts by reference. Missing checkpoints, duplicate
 references, malformed or nonfinite JSON, inconsistent counts, invalid ordering and
