@@ -204,19 +204,43 @@ def read_snapshots(path, label, errors, interval_ns=INTERVAL_NS):
     return rows
 
 
+def read_hashed_output(path, label, errors, reader, *args):
+    try:
+        before = stat_identity(path)
+    except OSError as error:
+        errors.append(f"{label}: cannot identify tool output ({type(error).__name__})")
+        return None, None
+    content = reader(path, label, errors, *args)
+    try:
+        identity = sha256_file(path)
+        unchanged = stat_identity(path) == before
+    except OSError:
+        unchanged = False
+    if not unchanged:
+        errors.append(f"{label}: tool output changed while it was read or hashed")
+        return content, None
+    return content, identity
+
+
 def compare_outputs(local_csv, reference_csv, local_summary, reference_summary,
                     symbol, raw_bytes, discrepancy_path, max_examples=10, interval_ns=INTERVAL_NS):
     result = {"symbol": symbol, "passed": False, "errors": [], "checks": {}}
     errors, checks = result["errors"], result["checks"]
-    local = read_summary(local_summary, "local", errors)
-    reference = read_summary(reference_summary, "reference", errors)
+    local, local_summary_info = read_hashed_output(local_summary, "local summary", errors, read_summary)
+    reference, reference_summary_info = read_hashed_output(reference_summary, "reference summary", errors, read_summary)
+    result["summary_files"] = {label: info for label, info in
+                               (("local", local_summary_info), ("reference", reference_summary_info)) if info}
     checks["local_summary_valid"] = validate_summary(local, "local", symbol, raw_bytes, errors, interval_ns)
     checks["reference_summary_valid"] = validate_summary(reference, "reference", symbol, raw_bytes, errors, interval_ns)
-    local_rows = read_snapshots(local_csv, "local", errors, interval_ns)
-    reference_rows = read_snapshots(reference_csv, "reference", errors, interval_ns)
+    local_rows, local_csv_info = read_hashed_output(local_csv, "local snapshots", errors, read_snapshots, interval_ns)
+    reference_rows, reference_csv_info = read_hashed_output(
+        reference_csv, "reference snapshots", errors, read_snapshots, interval_ns)
+    local_rows, reference_rows = local_rows or [], reference_rows or []
+    checks["tool_outputs_unchanged"] = all(
+        info is not None for info in (local_summary_info, reference_summary_info, local_csv_info, reference_csv_info))
     result["snapshots"] = {}
-    for label, path, rows in (("local", local_csv, local_rows),
-                              ("reference", reference_csv, reference_rows)):
+    for label, info, rows in (("local", local_csv_info, local_rows),
+                              ("reference", reference_csv_info, reference_rows)):
         nonempty_rows = sum(row[2] > 0 or row[4] > 0 for row in rows)
         result["snapshots"][label] = {"rows": len(rows),
             "first_timestamp_ns": rows[0][0] if rows else None,
@@ -224,8 +248,8 @@ def compare_outputs(local_csv, reference_csv, local_summary, reference_summary,
             "nonempty_book_rows": nonempty_rows,
             "two_sided_book_rows": sum(row[2] > 0 and row[4] > 0 for row in rows)}
         checks[f"{label}_observed_nonempty_book"] = nonempty_rows > 0
-        if path.is_file():
-            result["snapshots"][label].update(sha256_file(path))
+        if info is not None:
+            result["snapshots"][label].update(info)
     if checks["local_summary_valid"] and checks["reference_summary_valid"]:
         checks["same_message_count"] = local["messages"] == reference["messages_read"]
         first = (local["first_accepted_timestamp_ns"] // interval_ns + 1) * interval_ns
@@ -417,9 +441,6 @@ def main(argv=None):
                 item["checks"][f"{label}_tool_succeeded_without_stderr"] = run["passed"]
                 if not run["passed"]:
                     item["errors"].append(f"{label}: subprocess failed or wrote to stderr; inspect private logs")
-            for label, path in (("local", local_summary), ("reference", reference_summary)):
-                if path.is_file():
-                    item.setdefault("summary_files", {})[label] = sha256_file(path)
             item["passed"] = not item["errors"] and all(value is True for value in item["checks"].values())
             report["symbols"].append(item)
             mismatches = item["comparison"]["mismatch_counts"]
