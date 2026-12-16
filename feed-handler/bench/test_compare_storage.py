@@ -1,0 +1,30 @@
+"""Synthetic checkpoint coverage for the storage and level-search comparisons."""
+
+from pathlib import Path
+import tempfile
+import unittest
+
+from compare_storage import checkpoints
+
+
+class StorageCheckpoints(unittest.TestCase):
+    def test_each_span_must_fit_the_frames_before_the_end_marker(self):
+        fingerprint = "1234567890abcdef"
+        header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            for first, last, marker, valid in (
+                (28, 42, 1, True), (27, 42, 1, False), (29, 42, 1, False),
+                (28, 65565, 0, True), (28, 65566, 0, False),
+            ):
+                with self.subTest(first=first, last=last, marker=marker):
+                    summary = {"messages": 3, "checkpoints": 2, "input_bytes": last + 2 * marker,
+                               "end_records": marker, "peak_orders": 1, "final_orders": 0,
+                               "book_hash": fingerprint, "state_hash": fingerprint}
+                    path.write_text(f"{header}\n2,{first},1,1,{fingerprint},{fingerprint}\n"
+                                    f"3,{last},2,0,{fingerprint},{fingerprint}\n")
+                    if valid:
+                        self.assertEqual(checkpoints(path, summary, 2)["last_source_offset"], last)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "offset span"):
+                            checkpoints(path, summary, 2)

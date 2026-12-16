@@ -31,6 +31,8 @@ ANOMALIES = ("after_end", "unknown_type", "bad_length", "unknown_ref", "duplicat
 COUNTERS = ("messages", "records", "input_bytes", "consumed_bytes", "end_records", "peak_orders",
             "final_orders", "adds", "executions", "executed_shares", "non_printable_shares",
             "trade_shares", "cross_shares", "broken_trades", *ANOMALIES)
+MIN_FRAME_BYTES = 2 + 12  # BinaryFILE length prefix and the shortest supported ITCH message.
+MAX_FRAME_BYTES = 2 + 0xffff
 CHECKPOINT_HEADER = ("sequence", "source_offset", "timestamp_ns", "live_orders", "book_hash", "state_hash")
 HEX16 = re.compile(r"[0-9a-f]{16}\Z")
 UINT_TEXT = re.compile(r"(?:0|[1-9][0-9]*)\Z")
@@ -171,7 +173,7 @@ def semantic(summary, source_bytes, variant, max_orders, max_levels):
 
 def checkpoints(path, summary, every):
     rows = nonempty = max_live = 0
-    previous_offset = 0
+    previous_sequence = previous_offset = 0
     last = None
     with path.open(newline="", encoding="ascii") as stream:
         reader = csv.reader(stream, strict=True)
@@ -186,7 +188,10 @@ def checkpoints(path, summary, every):
                     not 0 <= timestamp < (1 << 48) or not 0 <= live <= summary["peak_orders"] or
                     any(HEX16.fullmatch(value) is None for value in row[4:])):
                 raise ValueError("invalid checkpoint sequence, source extent or state")
-            previous_offset = offset
+            frames = sequence - previous_sequence
+            if not frames * MIN_FRAME_BYTES <= offset - previous_offset <= frames * MAX_FRAME_BYTES:
+                raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
+            previous_sequence, previous_offset = sequence, offset
             nonempty += live > 0
             max_live = max(max_live, live)
             last = row
