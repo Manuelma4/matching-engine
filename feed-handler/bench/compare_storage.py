@@ -178,7 +178,7 @@ def semantic(summary, source_bytes, variant, max_orders, max_levels):
 
 def checkpoints(path, summary, every):
     rows = nonempty = max_live = 0
-    previous_sequence = previous_offset = 0
+    previous_sequence = previous_offset = previous_live = 0
     last = None
     with path.open(newline="", encoding="ascii") as stream:
         reader = csv.reader(stream, strict=True)
@@ -196,7 +196,10 @@ def checkpoints(path, summary, every):
             frames = sequence - previous_sequence
             if not frames * MIN_FRAME_BYTES <= offset - previous_offset <= frames * MAX_FRAME_BYTES:
                 raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
-            previous_sequence, previous_offset = sequence, offset
+            # Each ITCH message adds or removes at most one live order, including partial intervals.
+            if abs(live - previous_live) > frames:
+                raise ValueError("checkpoint live order change exceeds the message count")
+            previous_sequence, previous_offset, previous_live = sequence, offset, live
             nonempty += live > 0
             max_live = max(max_live, live)
             last = row

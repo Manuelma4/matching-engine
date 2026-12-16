@@ -8,6 +8,28 @@ from compare_storage import checkpoints
 
 
 class StorageCheckpoints(unittest.TestCase):
+    def test_live_orders_can_change_by_at_most_one_per_message(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
+        summary = {"messages": 5, "checkpoints": 3, "input_bytes": 200, "end_records": 0,
+                   "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            for live in ((2, 1, 0), (3, 1, 0), (1, 2, 0)):
+                summary["peak_orders"] = max(live)
+                rows = [f"{seq},{seq * 40},0,{count},{fingerprint},{fingerprint}"
+                        for seq, count in zip((2, 4, 5), live)]
+                path.write_text("\n".join([header, *rows]) + "\n")
+                for check in (checkpoints, checkpoint_summary):
+                    with self.subTest(live=live, check=check.__name__):
+                        if live == (2, 1, 0):
+                            self.assertEqual(check(path, summary, 2)["rows"], 3)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "live order"):
+                                check(path, summary, 2)
+
     def test_each_span_must_fit_the_frames_before_the_end_marker(self):
         fingerprint = "1234567890abcdef"
         header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"

@@ -134,7 +134,7 @@ def validate_replay(report, source_bytes, source_hash, every, raw, blocks, max_o
 def checkpoint_summary(path, report, every):
     messages = report["messages"]
     count = nonempty = max_live = 0
-    previous_sequence = previous_offset = 0
+    previous_sequence = previous_offset = previous_live = 0
     with path.open(newline="") as stream:
         rows = csv.DictReader(stream)
         if rows.fieldnames != ["sequence", "source_offset", "timestamp_ns", "live_orders",
@@ -155,7 +155,10 @@ def checkpoint_summary(path, report, every):
                 raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
             if not all(re.fullmatch(r"[0-9a-f]{16}", row[key]) for key in ("book_hash", "state_hash")):
                 raise ValueError("malformed checkpoint fingerprint")
-            previous_sequence, previous_offset = sequence, offset
+            # Each ITCH message adds or removes at most one live order, including partial intervals.
+            if abs(live - previous_live) > frames:
+                raise ValueError("checkpoint live order change exceeds the message count")
+            previous_sequence, previous_offset, previous_live = sequence, offset, live
             nonempty += live != 0
             max_live = max(max_live, live)
     if count != (messages + every - 1) // every or messages <= 0:
