@@ -22,6 +22,7 @@ from tempfile import TemporaryDirectory
 
 # The shortest ITCH 5.0 messages (S and W) have 12 payload bytes.
 MIN_FRAME_BYTES = 2 + 12
+MAX_FRAME_BYTES = 2 + 0xffff  # BinaryFILE uses a two-byte payload length.
 MAX_SUMMARY_BYTES = 1024 * 1024
 JOURNAL_NAMES = ("day-1.jnl", "day-2.jnl")
 CREATION_RUNS = ("create-1", "create-2")
@@ -144,7 +145,8 @@ def checkpoint_summary(path, report, every):
             if (sequence != min(count * every, messages) or not previous_offset < offset <= report["input_bytes"] or
                     not 0 <= timestamp < (1 << 48) or not 0 <= live <= report["peak_orders"]):
                 raise ValueError("unexpected checkpoint sequence, source offset or value")
-            if offset - previous_offset < (sequence - previous_sequence) * MIN_FRAME_BYTES:
+            frames = sequence - previous_sequence
+            if not frames * MIN_FRAME_BYTES <= offset - previous_offset <= frames * MAX_FRAME_BYTES:
                 raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
             if not all(re.fullmatch(r"[0-9a-f]{16}", row[key]) for key in ("book_hash", "state_hash")):
                 raise ValueError("malformed checkpoint fingerprint")

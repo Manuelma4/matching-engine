@@ -132,6 +132,27 @@ class JournalCheckpointEvidence(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "offset span cannot hold"):
                         checkpoint_summary(path, report, 2)
 
+    def test_checkpoint_span_is_bounded_by_the_frame_length_prefix(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        maximum = 2 + 0xffff
+        header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            # Keep the overall byte count plausible. Only the second span is impossible.
+            for span in (maximum, maximum + 1):
+                end = 28 + span
+                report = {"messages": 3, "input_bytes": end, "end_records": 0, "peak_orders": 1,
+                          "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
+                path.write_text(f"{header}\n2,28,1,1,{fingerprint},{fingerprint}\n"
+                                f"3,{end},2,0,{fingerprint},{fingerprint}\n")
+                if span == maximum:
+                    self.assertEqual(checkpoint_summary(path, report, 2)["rows"], 2)
+                else:
+                    with self.assertRaisesRegex(ValueError, "offset span"):
+                        checkpoint_summary(path, report, 2)
+
     def test_checkpoint_rows_require_canonical_unsigned_fields(self):
         from validate_journal import checkpoint_summary
 
