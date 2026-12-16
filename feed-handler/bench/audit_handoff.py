@@ -303,6 +303,8 @@ def read_projection(directory, run, input_identity):
             0 < summary["max_orders"] <= 4_194_304 and 0 < summary["max_levels"] <= 2_097_152 and
             summary["source_messages"] > 0 and summary["source_end_records"] <= 1 and
             summary["source_bytes"] == input_identity["bytes"], "projection bounds/source identity disagree")
+    # queue_window caps levels at the order capacity. The seed must hold both quotes.
+    require(2 <= summary["max_levels"] <= summary["max_orders"], "invalid two-sided projection capacity")
     require(run.get("configuration") == {key: summary[key] for key in ("side", "price4", "start_ns", "end_ns")},
             "frozen projection configuration disagrees")
     require(type(summary.get("source_type_counts")) is dict and

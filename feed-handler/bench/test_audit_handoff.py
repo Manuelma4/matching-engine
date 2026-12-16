@@ -10,6 +10,27 @@ AUDITOR = Path(__file__).with_name("audit_handoff.py")
 
 
 class HandoffReadBounds(unittest.TestCase):
+    def test_two_positive_quotes_require_capacity_on_both_sides(self):
+        from audit_handoff import file_info, read_projection
+
+        evidence = AUDITOR.parents[1] / "docs/validation/2026-10-22-window/canonical.json"
+        data = json.loads(evidence.read_text())
+        run = data["runs"][0]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for key, name in (("normalised_file", "normalised.csv"), ("provenance_file", "provenance.csv"),
+                              ("stderr", "stderr.txt")):
+                (root / name).touch()
+                run[key] = file_info(root / name)
+            for orders, levels in ((1, 1), (2, 1), (2, 3)):
+                with self.subTest(orders=orders, levels=levels):
+                    run["summary"].update(max_orders=orders, max_levels=levels)
+                    path = root / "summary.json"
+                    path.write_text(json.dumps(run["summary"]))
+                    run["summary_file"] = file_info(path)
+                    with self.assertRaisesRegex(ValueError, "two-sided projection capacity"):
+                        read_projection(root, run, data["input"])
+
     def test_input_growth_cannot_bypass_json_or_csv_read_limits(self):
         from unittest.mock import patch
         from audit_handoff import read_object, table
