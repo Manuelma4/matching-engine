@@ -162,6 +162,11 @@ def semantic(summary, source_bytes, variant, max_orders, max_levels):
             summary["consumed_bytes"] != source_bytes or summary["final_orders"] != 0 or
             not 0 < summary["peak_orders"] <= max_orders):
         raise ValueError("tool did not complete the identified full day with valid order counts")
+    # Replacements reuse an order slot. Each add, execution or broken trade consumes a distinct message.
+    if (summary["peak_orders"] > summary["adds"] or
+            summary["adds"] + summary["executions"] + summary["broken_trades"] > summary["messages"] or
+            (summary["executions"] == 0 and (summary["executed_shares"] or summary["non_printable_shares"]))):
+        raise ValueError("inconsistent replay message counters")
     if any(summary[key] != 0 for key in ANOMALIES):
         raise ValueError("nonzero replay anomaly")
     for key in ("book_hash", "state_hash"):

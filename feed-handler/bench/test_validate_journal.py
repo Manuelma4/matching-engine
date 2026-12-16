@@ -94,6 +94,29 @@ class JournalValidationArguments(unittest.TestCase):
 
 
 class JournalCheckpointEvidence(unittest.TestCase):
+    def test_replay_and_comparison_reject_impossible_message_counters(self):
+        from compare_storage import semantic
+        from validate_journal import validate_replay
+
+        evidence = VALIDATOR.parents[1] / "docs/validation/2026-10-22-journal/canonical_journal.json"
+        report = json.loads(evidence.read_text())["runs"]["raw"]["summary"]
+        capacity = report["peak_orders"]
+        report.update(max_orders=capacity, max_levels=capacity, reference_index="open_addressed")
+
+        def journal(row):
+            validate_replay(row, row["input_bytes"], "", row["checkpoint_every"], True, 0, capacity)
+
+        def storage(row):
+            semantic(row, row["input_bytes"], "open_addressed", capacity, capacity)
+
+        for check in (journal, storage):
+            check(report)
+            for changes in ({"adds": capacity - 1}, {"executions": report["messages"]},
+                            {"broken_trades": report["messages"]}, {"executions": 0}):
+                with self.subTest(check=check.__name__, changes=changes):
+                    with self.assertRaisesRegex(ValueError, "message counters"):
+                        check({**report, **changes})
+
     def test_summary_covers_the_requested_order_capacity(self):
         from validate_journal import validate_replay
 
