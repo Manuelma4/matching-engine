@@ -135,7 +135,7 @@ class JournalCheckpointEvidence(unittest.TestCase):
         from validate_journal import checkpoint_summary
 
         fingerprint = "1234567890abcdef"
-        report = {"messages": 3, "input_bytes": 44, "end_records": 1, "peak_orders": 1,
+        report = {"messages": 3, "input_bytes": 44, "end_records": 1, "peak_orders": 1, "adds": 1,
                   "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
         header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
 
@@ -166,7 +166,7 @@ class JournalCheckpointEvidence(unittest.TestCase):
             # Keep the overall byte count plausible. Only the second span is impossible.
             for span in (maximum, maximum + 1):
                 end = 28 + span
-                report = {"messages": 3, "input_bytes": end, "end_records": 0, "peak_orders": 1,
+                report = {"messages": 3, "input_bytes": end, "end_records": 0, "peak_orders": 1, "adds": 1,
                           "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
                 path.write_text(f"{header}\n2,28,1,1,{fingerprint},{fingerprint}\n"
                                 f"3,{end},2,0,{fingerprint},{fingerprint}\n")
@@ -180,7 +180,7 @@ class JournalCheckpointEvidence(unittest.TestCase):
         from validate_journal import checkpoint_summary
 
         fingerprint = "1234567890abcdef"
-        report = {"messages": 2, "input_bytes": 30, "end_records": 1, "peak_orders": 1,
+        report = {"messages": 2, "input_bytes": 30, "end_records": 1, "peak_orders": 1, "adds": 1,
                   "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
         header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
         first = ["1", "14", "0", "1"]

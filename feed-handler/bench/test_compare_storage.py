@@ -8,12 +8,29 @@ from compare_storage import checkpoints
 
 
 class StorageCheckpoints(unittest.TestCase):
+    def test_repeated_growth_needs_enough_add_messages_across_all_intervals(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        summary = {"messages": 4, "checkpoints": 4, "input_bytes": 160, "end_records": 0,
+                   "peak_orders": 1, "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            rows = [f"{i},{i * 40},0,{i % 2},{fingerprint},{fingerprint}" for i in range(1, 5)]
+            path.write_text("sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash\n"
+                            + "\n".join(rows) + "\n")
+            for check in (checkpoints, checkpoint_summary):
+                with self.subTest(check=check.__name__):
+                    self.assertEqual(check(path, dict(summary, adds=2), 1)["rows"], 4)
+                    with self.assertRaisesRegex(ValueError, "add messages"):
+                        check(path, dict(summary, adds=1), 1)
+
     def test_live_orders_can_change_by_at_most_one_per_message(self):
         from validate_journal import checkpoint_summary
 
         fingerprint = "1234567890abcdef"
         header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
-        summary = {"messages": 5, "checkpoints": 3, "input_bytes": 200, "end_records": 0,
+        summary = {"messages": 5, "adds": 3, "checkpoints": 3, "input_bytes": 200, "end_records": 0,
                    "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "checkpoints.csv"
@@ -41,7 +58,7 @@ class StorageCheckpoints(unittest.TestCase):
             ):
                 with self.subTest(first=first, last=last, marker=marker):
                     summary = {"messages": 3, "checkpoints": 2, "input_bytes": last + 2 * marker,
-                               "end_records": marker, "peak_orders": 1, "final_orders": 0,
+                               "end_records": marker, "peak_orders": 1, "adds": 1, "final_orders": 0,
                                "book_hash": fingerprint, "state_hash": fingerprint}
                     path.write_text(f"{header}\n2,{first},1,1,{fingerprint},{fingerprint}\n"
                                     f"3,{last},2,0,{fingerprint},{fingerprint}\n")

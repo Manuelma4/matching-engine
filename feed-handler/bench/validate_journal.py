@@ -135,6 +135,7 @@ def checkpoint_summary(path, report, every):
     messages = report["messages"]
     count = nonempty = max_live = 0
     previous_sequence = previous_offset = previous_live = 0
+    minimum_adds = 0
     with path.open(newline="") as stream:
         rows = csv.DictReader(stream)
         if rows.fieldnames != ["sequence", "source_offset", "timestamp_ns", "live_orders",
@@ -158,6 +159,10 @@ def checkpoint_summary(path, report, every):
             # Each ITCH message adds or removes at most one live order, including partial intervals.
             if abs(live - previous_live) > frames:
                 raise ValueError("checkpoint live order change exceeds the message count")
+            # A drop cannot refund earlier adds. Replacements never grow the book.
+            minimum_adds += max(0, live - previous_live)
+            if minimum_adds > report["adds"]:
+                raise ValueError("checkpoint growth exceeds reported add messages")
             previous_sequence, previous_offset, previous_live = sequence, offset, live
             nonempty += live != 0
             max_live = max(max_live, live)
