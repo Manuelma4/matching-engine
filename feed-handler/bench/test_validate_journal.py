@@ -111,8 +111,12 @@ class JournalCheckpointEvidence(unittest.TestCase):
 
         for check in (journal, storage):
             check(report)
+            check({**report, "executions": 2, "executed_shares": 0xffffffff, "non_printable_shares": 0xffffffff})
+            check({**report, "executions": 2, "executed_shares": 0x100000000, "non_printable_shares": 0})
             for changes in ({"adds": capacity - 1}, {"executions": report["messages"]},
-                            {"broken_trades": report["messages"]}, {"executions": 0}):
+                            {"broken_trades": report["messages"]}, {"executions": 0},
+                            {"executions": 1, "executed_shares": 1, "non_printable_shares": 1},
+                            {"executions": 2, "executed_shares": 0x100000000, "non_printable_shares": 1}):
                 with self.subTest(check=check.__name__, changes=changes):
                     with self.assertRaisesRegex(ValueError, "message counters"):
                         check({**report, **changes})

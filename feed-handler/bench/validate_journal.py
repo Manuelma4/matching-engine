@@ -119,10 +119,14 @@ def validate_replay(report, source_bytes, source_hash, every, raw, blocks, max_o
         raise ValueError("replay is not a complete clean day with the requested checkpoint coverage")
     if type(report.get("max_orders")) is not int or report["max_orders"] != max_orders or report["peak_orders"] > max_orders:
         raise ValueError("Replay summary does not match the requested order capacity")
+    # Each E or C message contributes a uint32 share count to exactly one bucket.
+    max_shares = (1 << 32) - 1
+    min_executions = sum((report[key] + max_shares - 1) // max_shares
+                         for key in ("executed_shares", "non_printable_shares"))
     # Replacements reuse an order slot. Each add, execution or broken trade consumes a distinct message.
     if (report["peak_orders"] > report["adds"] or
             report["adds"] + report["executions"] + report["broken_trades"] > report["messages"] or
-            (report["executions"] == 0 and (report["executed_shares"] or report["non_printable_shares"]))):
+            report["executions"] < min_executions):
         raise ValueError("inconsistent replay message counters")
     for key in ("unknown_ref", "duplicate_ref", "share_underflow", "capacity", "invalid_side",
                 "locate_mismatch", "unknown_type", "bad_length", "after_end", "trailing_bytes"):

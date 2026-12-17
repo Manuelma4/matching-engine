@@ -164,10 +164,14 @@ def semantic(summary, source_bytes, variant, max_orders, max_levels):
             summary["consumed_bytes"] != source_bytes or summary["final_orders"] != 0 or
             not 0 < summary["peak_orders"] <= max_orders):
         raise ValueError("tool did not complete the identified full day with valid order counts")
+    # Each E or C message contributes a uint32 share count to exactly one bucket.
+    max_shares = (1 << 32) - 1
+    min_executions = sum((summary[key] + max_shares - 1) // max_shares
+                         for key in ("executed_shares", "non_printable_shares"))
     # Replacements reuse an order slot. Each add, execution or broken trade consumes a distinct message.
     if (summary["peak_orders"] > summary["adds"] or
             summary["adds"] + summary["executions"] + summary["broken_trades"] > summary["messages"] or
-            (summary["executions"] == 0 and (summary["executed_shares"] or summary["non_printable_shares"]))):
+            summary["executions"] < min_executions):
         raise ValueError("inconsistent replay message counters")
     if any(summary[key] != 0 for key in ANOMALIES):
         raise ValueError("nonzero replay anomaly")
