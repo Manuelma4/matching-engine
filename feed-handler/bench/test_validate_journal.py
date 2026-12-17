@@ -251,6 +251,7 @@ class JournalSourceEvidence(unittest.TestCase):
             bench.mkdir()
             validator = bench / VALIDATOR.name
             shutil.copyfile(VALIDATOR, validator)
+            shutil.copyfile(VALIDATOR.with_name("checkpoint_csv.py"), bench / "checkpoint_csv.py")
             subprocess.run(["git", "-C", str(root), "init", "--quiet"], check=True, capture_output=True)
             names = ("bench/echo é.cpp", "bench/multiline\nrecord.py", "bench/normal.py")
             for name in names:

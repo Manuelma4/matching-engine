@@ -8,6 +8,27 @@ from compare_storage import checkpoints
 
 
 class StorageCheckpoints(unittest.TestCase):
+    def test_checkpoint_rows_use_the_unquoted_single_line_wire_format(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        summary = {"messages": 2, "checkpoints": 2, "input_bytes": 80, "end_records": 0, "adds": 1,
+                   "peak_orders": 1, "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
+        header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash\n"
+        first = f"1,40,0,1,{fingerprint},{fingerprint}\n"
+        last = f"2,80,0,0,{fingerprint},{fingerprint}\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            for check in (checkpoints, checkpoint_summary):
+                path.write_bytes((header + first + last).replace("\n", "\r\n").encode())
+                self.assertEqual(check(path, summary, 1)["rows"], 2)
+                for bad in [first.replace("40", '"40"'), first + "\n", first + "\r" + last,
+                            "1," + "9" * 140000 + "\n"]:
+                    path.write_text(header + bad + last)
+                    with self.subTest(check=check.__name__, length=len(bad)):
+                        with self.assertRaises(ValueError):
+                            check(path, summary, 1)
+
     def test_repeated_growth_needs_enough_add_messages_across_all_intervals(self):
         from validate_journal import checkpoint_summary
 

@@ -20,6 +20,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from checkpoint_csv import checkpoint_lines
+
 # The shortest ITCH 5.0 messages (S and W) have 12 payload bytes.
 MIN_FRAME_BYTES = 2 + 12
 MAX_FRAME_BYTES = 2 + 0xffff  # BinaryFILE uses a two-byte payload length.
@@ -136,8 +138,8 @@ def checkpoint_summary(path, report, every):
     count = nonempty = max_live = 0
     previous_sequence = previous_offset = previous_live = 0
     minimum_adds = 0
-    with path.open(newline="") as stream:
-        rows = csv.DictReader(stream)
+    with path.open("rb") as stream:
+        rows = csv.DictReader(checkpoint_lines(stream))
         if rows.fieldnames != ["sequence", "source_offset", "timestamp_ns", "live_orders",
                               "book_hash", "state_hash"]:
             raise ValueError("unexpected checkpoint schema")

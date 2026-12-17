@@ -20,6 +20,8 @@ import subprocess
 import sys
 import time
 
+from checkpoint_csv import checkpoint_lines
+
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ORDERS = 1 << 22
@@ -181,8 +183,8 @@ def checkpoints(path, summary, every):
     previous_sequence = previous_offset = previous_live = 0
     minimum_adds = 0
     last = None
-    with path.open(newline="", encoding="ascii") as stream:
-        reader = csv.reader(stream, strict=True)
+    with path.open("rb") as stream:
+        reader = csv.reader(checkpoint_lines(stream), strict=True)
         if tuple(next(reader, ())) != CHECKPOINT_HEADER:
             raise ValueError("unexpected checkpoint CSV header")
         for rows, row in enumerate(reader, 1):
