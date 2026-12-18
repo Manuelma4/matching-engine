@@ -46,6 +46,24 @@ class StorageCheckpoints(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "add messages"):
                         check(path, dict(summary, adds=1), 1)
 
+    def test_peak_must_be_reachable_between_samples(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        summary = {"messages": 6, "checkpoints": 3, "input_bytes": 240, "end_records": 0,
+                   "adds": 3, "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            rows = [f"{i},{i * 40},0,{live},{fingerprint},{fingerprint}" for i, live in ((2, 1), (4, 1), (6, 0))]
+            path.write_text("sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash\n"
+                            + "\n".join(rows) + "\n")
+            for check in (checkpoints, checkpoint_summary):
+                with self.subTest(check=check.__name__):
+                    # From one order back to one in two messages, the hidden peak can be two.
+                    self.assertEqual(check(path, dict(summary, adds=2, peak_orders=2), 2)["rows"], 3)
+                    with self.assertRaisesRegex(ValueError, "peak"):
+                        check(path, dict(summary, peak_orders=3), 2)
+
     def test_live_orders_can_change_by_at_most_one_per_message(self):
         from validate_journal import checkpoint_summary
 
