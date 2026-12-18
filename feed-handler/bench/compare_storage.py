@@ -169,7 +169,10 @@ def semantic(summary, source_bytes, variant, max_orders, max_levels):
     min_executions = sum((summary[key] + max_shares - 1) // max_shares
                          for key in ("executed_shares", "non_printable_shares"))
     # Replacements reuse an order slot. Each add, execution or broken trade consumes a distinct message.
+    # A clean day ends empty. Each add needs a later removal, which can be
+    # a full execution but never a broken trade.
     if (summary["peak_orders"] > summary["adds"] or
+            2 * summary["adds"] + summary["broken_trades"] > summary["messages"] or
             summary["adds"] + summary["executions"] + summary["broken_trades"] > summary["messages"] or
             summary["executions"] < min_executions):
         raise ValueError("inconsistent replay message counters")

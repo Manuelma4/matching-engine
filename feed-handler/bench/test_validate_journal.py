@@ -113,7 +113,11 @@ class JournalCheckpointEvidence(unittest.TestCase):
             check(report)
             check({**report, "executions": 2, "executed_shares": 0xffffffff, "non_printable_shares": 0xffffffff})
             check({**report, "executions": 2, "executed_shares": 0x100000000, "non_printable_shares": 0})
-            for changes in ({"adds": capacity - 1}, {"executions": report["messages"]},
+            # A full execution may remove an order, but a broken trade cannot.
+            half = report["messages"] // 2
+            check({**report, "adds": half, "broken_trades": report["messages"] % 2})
+            for changes in ({"adds": half + 1}, {"adds": half, "broken_trades": 2},
+                            {"adds": capacity - 1}, {"executions": report["messages"]},
                             {"broken_trades": report["messages"]}, {"executions": 0},
                             {"executions": 1, "executed_shares": 1, "non_printable_shares": 1},
                             {"executions": 2, "executed_shares": 0x100000000, "non_printable_shares": 1}):
