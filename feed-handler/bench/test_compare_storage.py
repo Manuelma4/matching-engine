@@ -22,6 +22,10 @@ class StorageCheckpoints(unittest.TestCase):
             for check in (checkpoints, checkpoint_summary):
                 path.write_bytes((header + first + last).replace("\n", "\r\n").encode())
                 self.assertEqual(check(path, summary, 1)["rows"], 2)
+                path.write_bytes((header + first + last.rstrip("\n")).encode())
+                with self.subTest(check=check.__name__, truncated=True):
+                    with self.assertRaises(ValueError):
+                        check(path, summary, 1)
                 for bad in [first.replace("40", '"40"'), first + "\n", first + "\r" + last,
                             "1," + "9" * 140000 + "\n"]:
                     path.write_text(header + bad + last)
