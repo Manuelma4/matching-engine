@@ -188,7 +188,7 @@ def semantic(summary, source_bytes, variant, max_orders, max_levels):
 def checkpoints(path, summary, every):
     rows = nonempty = max_live = 0
     previous_sequence = previous_offset = previous_live = 0
-    minimum_adds = 0
+    minimum_adds = maximum_adds = 0
     peak = summary["peak_orders"]
     extra_adds = None
     last = None
@@ -218,6 +218,8 @@ def checkpoints(path, summary, every):
                     extra_adds = spare
             # A drop cannot refund earlier adds. Replacements never grow the book.
             minimum_adds += max(0, live - previous_live)
+            # Each add beyond the net change must be paired with a removal in this interval.
+            maximum_adds += (frames + live - previous_live) // 2
             if minimum_adds > summary["adds"]:
                 raise ValueError("checkpoint growth exceeds reported add messages")
             previous_sequence, previous_offset, previous_live = sequence, offset, live
@@ -233,6 +235,8 @@ def checkpoints(path, summary, every):
         raise ValueError("checkpoint count differs from tool summary")
     if extra_adds is None or minimum_adds + extra_adds > summary["adds"]:
         raise ValueError("reported peak cannot be reached between checkpoints")
+    if summary["adds"] > maximum_adds:
+        raise ValueError("reported add messages cannot fit between checkpoints")
     return {"rows": rows, "nonempty_book_rows": nonempty, "maximum_sampled_live_orders": max_live,
             "last_source_offset": previous_offset, "bytes": path.stat().st_size, "sha256": sha256(path)}
 

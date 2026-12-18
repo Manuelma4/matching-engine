@@ -144,7 +144,7 @@ def checkpoint_summary(path, report, every):
     messages = report["messages"]
     count = nonempty = max_live = 0
     previous_sequence = previous_offset = previous_live = 0
-    minimum_adds = 0
+    minimum_adds = maximum_adds = 0
     peak = report["peak_orders"]
     extra_adds = None
     with path.open("rb") as stream:
@@ -177,6 +177,8 @@ def checkpoint_summary(path, report, every):
                     extra_adds = spare
             # A drop cannot refund earlier adds. Replacements never grow the book.
             minimum_adds += max(0, live - previous_live)
+            # Each add beyond the net change must be paired with a removal in this interval.
+            maximum_adds += (frames + live - previous_live) // 2
             if minimum_adds > report["adds"]:
                 raise ValueError("checkpoint growth exceeds reported add messages")
             previous_sequence, previous_offset, previous_live = sequence, offset, live
@@ -190,6 +192,8 @@ def checkpoint_summary(path, report, every):
         raise ValueError("final checkpoint does not match the final source event and summary state")
     if extra_adds is None or minimum_adds + extra_adds > report["adds"]:
         raise ValueError("reported peak cannot be reached between checkpoints")
+    if report["adds"] > maximum_adds:
+        raise ValueError("reported add messages cannot fit between checkpoints")
     return {"rows": count, "nonempty_book_rows": nonempty, "maximum_sampled_live_orders": max_live,
             "last_source_offset": previous_offset, "bytes": path.stat().st_size, "sha256": sha256(path)}
 

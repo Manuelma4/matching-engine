@@ -86,12 +86,30 @@ class StorageCheckpoints(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "peak"):
                         check(path, dict(summary, peak_orders=3), 2)
 
+    def test_sampled_counts_bound_the_number_of_adds_even_when_the_day_total_fits(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        summary = {"messages": 6, "checkpoints": 3, "input_bytes": 240, "end_records": 0,
+                   "peak_orders": 1, "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            rows = [f"{i},{i * 40},0,{live},{fingerprint},{fingerprint}" for i, live in ((2, 1), (4, 1), (6, 0))]
+            path.write_text("sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash\n"
+                            + "\n".join(rows) + "\n")
+            for check in (checkpoints, checkpoint_summary):
+                with self.subTest(check=check.__name__):
+                    # Only the middle interval has room for a removal and another add.
+                    self.assertEqual(check(path, dict(summary, adds=2), 2)["rows"], 3)
+                    with self.assertRaisesRegex(ValueError, "add messages"):
+                        check(path, dict(summary, adds=3), 2)
+
     def test_live_orders_can_change_by_at_most_one_per_message(self):
         from validate_journal import checkpoint_summary
 
         fingerprint = "1234567890abcdef"
         header = "sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash"
-        summary = {"messages": 5, "adds": 3, "checkpoints": 3, "input_bytes": 200, "end_records": 0,
+        summary = {"messages": 5, "adds": 2, "checkpoints": 3, "input_bytes": 200, "end_records": 0,
                    "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "checkpoints.csv"
