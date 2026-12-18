@@ -145,7 +145,8 @@ def checkpoint_summary(path, report, every):
     count = nonempty = max_live = 0
     previous_sequence = previous_offset = previous_live = 0
     minimum_adds = 0
-    possible_peak = 0
+    peak = report["peak_orders"]
+    extra_adds = None
     with path.open("rb") as stream:
         rows = csv.DictReader(checkpoint_lines(stream))
         if rows.fieldnames != ["sequence", "source_offset", "timestamp_ns", "live_orders",
@@ -169,8 +170,11 @@ def checkpoint_summary(path, report, every):
             # Each ITCH message adds or removes at most one live order, including partial intervals.
             if abs(live - previous_live) > frames:
                 raise ValueError("checkpoint live order change exceeds the message count")
-            # Reaching P and returning requires (P - previous_live) + (P - live) messages.
-            possible_peak = max(possible_peak, (frames + previous_live + live) // 2)
+            # A hidden peak needs spare adds beyond the growth already required by the samples.
+            if (peak - previous_live) + (peak - live) <= frames:
+                spare = peak - max(previous_live, live)
+                if extra_adds is None or spare < extra_adds:
+                    extra_adds = spare
             # A drop cannot refund earlier adds. Replacements never grow the book.
             minimum_adds += max(0, live - previous_live)
             if minimum_adds > report["adds"]:
@@ -184,7 +188,7 @@ def checkpoint_summary(path, report, every):
             row["book_hash"] != report["book_hash"] or row["state_hash"] != report["state_hash"] or
             live != report["final_orders"]):
         raise ValueError("final checkpoint does not match the final source event and summary state")
-    if report["peak_orders"] > possible_peak:
+    if extra_adds is None or minimum_adds + extra_adds > report["adds"]:
         raise ValueError("reported peak cannot be reached between checkpoints")
     return {"rows": count, "nonempty_book_rows": nonempty, "maximum_sampled_live_orders": max_live,
             "last_source_offset": previous_offset, "bytes": path.stat().st_size, "sha256": sha256(path)}

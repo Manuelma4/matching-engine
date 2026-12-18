@@ -189,7 +189,8 @@ def checkpoints(path, summary, every):
     rows = nonempty = max_live = 0
     previous_sequence = previous_offset = previous_live = 0
     minimum_adds = 0
-    possible_peak = 0
+    peak = summary["peak_orders"]
+    extra_adds = None
     last = None
     with path.open("rb") as stream:
         reader = csv.reader(checkpoint_lines(stream), strict=True)
@@ -210,8 +211,11 @@ def checkpoints(path, summary, every):
             # Each ITCH message adds or removes at most one live order, including partial intervals.
             if abs(live - previous_live) > frames:
                 raise ValueError("checkpoint live order change exceeds the message count")
-            # Reaching P and returning requires (P - previous_live) + (P - live) messages.
-            possible_peak = max(possible_peak, (frames + previous_live + live) // 2)
+            # A hidden peak needs spare adds beyond the growth already required by the samples.
+            if (peak - previous_live) + (peak - live) <= frames:
+                spare = peak - max(previous_live, live)
+                if extra_adds is None or spare < extra_adds:
+                    extra_adds = spare
             # A drop cannot refund earlier adds. Replacements never grow the book.
             minimum_adds += max(0, live - previous_live)
             if minimum_adds > summary["adds"]:
@@ -227,7 +231,7 @@ def checkpoints(path, summary, every):
         raise ValueError("checkpoints lack populated intermediate or complete terminal coverage")
     if not uint(summary.get("checkpoints"), 1) or summary["checkpoints"] != rows:
         raise ValueError("checkpoint count differs from tool summary")
-    if summary["peak_orders"] > possible_peak:
+    if extra_adds is None or minimum_adds + extra_adds > summary["adds"]:
         raise ValueError("reported peak cannot be reached between checkpoints")
     return {"rows": rows, "nonempty_book_rows": nonempty, "maximum_sampled_live_orders": max_live,
             "last_source_offset": previous_offset, "bytes": path.stat().st_size, "sha256": sha256(path)}

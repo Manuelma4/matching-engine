@@ -46,6 +46,24 @@ class StorageCheckpoints(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "add messages"):
                         check(path, dict(summary, adds=1), 1)
 
+    def test_hidden_peak_cannot_reuse_adds_needed_for_sampled_growth(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        summary = {"messages": 10, "checkpoints": 4, "input_bytes": 400, "end_records": 0,
+                   "peak_orders": 2, "final_orders": 0, "book_hash": fingerprint, "state_hash": fingerprint}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            samples = ((3, 1), (6, 0), (9, 1), (10, 0))
+            rows = [f"{i},{i * 40},0,{live},{fingerprint},{fingerprint}" for i, live in samples]
+            path.write_text("sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash\n"
+                            + "\n".join(rows) + "\n")
+            for check in (checkpoints, checkpoint_summary):
+                with self.subTest(check=check.__name__):
+                    self.assertEqual(check(path, dict(summary, adds=3), 3)["rows"], 4)
+                    with self.assertRaisesRegex(ValueError, "peak"):
+                        check(path, dict(summary, adds=2), 3)
+
     def test_peak_must_be_reachable_between_samples(self):
         from validate_journal import checkpoint_summary
 
