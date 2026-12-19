@@ -266,8 +266,16 @@ def main():
         checks["verified_source_identity"] = all(result.get("source_identity_verified") is True and
             type(result.get("source_bytes")) is int and result["source_bytes"] == original[2] and
             result.get("source_sha256") == source_hash and type(result.get("blocks")) is int and result["blocks"] > 0 and
-            result.get("canonical_packing") is True and result.get("version") == 1
+            result.get("canonical_packing") is True and result.get("input_identity_stable") is True
             for result in created)
+        checks["valid_creation_metadata"] = all(
+            result.get("operation") == "create" and result.get("format") == "itch-observed-wire-journal"
+            and type(result.get("schema_version")) is int and result["schema_version"] == 1
+            and type(result.get("version")) is int and result["version"] == 1
+            and type(result.get("journal_bytes")) is int and result["journal_bytes"] == stat[2]
+            for result, stat in zip(created, journal_identities))
+        if not checks["verified_source_identity"] or not checks["valid_creation_metadata"]:
+            raise ValueError("invalid journal creation metadata")
         checks["deterministic_journal_bytes"] = (created[0]["journal_sha256"] == created[1]["journal_sha256"]
             and created[0]["journal_bytes"] == created[1]["journal_bytes"])
         runs = evidence["runs"]

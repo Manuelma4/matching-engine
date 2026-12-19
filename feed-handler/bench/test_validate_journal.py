@@ -30,6 +30,29 @@ class JournalValidationArguments(unittest.TestCase):
             self.assertFalse(report.exists())
             self.assertEqual(list(Path(directory).iterdir()), [output])
 
+    def test_creation_metadata_must_match_each_journal_before_replay(self):
+        import journal
+        import validate_journal
+
+        for changes in ({}, {"journal_bytes": 1}, {"version": True}, {"schema_version": 1.0},
+                        {"operation": "verify"}, {"input_identity_stable": False}, {"format": "raw"}):
+            with self.subTest(changes=changes), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "reports"
+                args = [str(VALIDATOR), str(FEED), "--replay-tool", sys.executable, "--output", str(output)]
+
+                def create(command, _output, name, **kwargs):
+                    if name == "raw" and not changes:
+                        raise ValueError("reached raw replay")
+                    self.assertIn(name, validate_journal.CREATION_RUNS, "unexpected replay")
+                    return {**journal.create(command[-2], command[-1]), **changes}
+
+                with patch.object(sys, "argv", args), patch.object(validate_journal, "run", create):
+                    self.assertEqual(validate_journal.main(), 1)
+                report = json.loads((output / "evidence.json").read_text())
+                self.assertFalse(report["passed"])
+                self.assertEqual(report["runs"], {})
+                self.assertIn("creation metadata" if changes else "reached raw replay", report["error"])
+
     def test_explicit_empty_source_digest_fails_before_creating_output(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "reports"
