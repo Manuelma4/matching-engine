@@ -127,8 +127,9 @@ def validate_replay(report, source_bytes, source_hash, every, raw, blocks, max_o
     trades = (report["trade_shares"] + max_shares - 1) // max_shares
     crosses = int(report["cross_shares"] > 0)
     # A full execution can remove an order. Broken trades cannot.
+    # The closing system event is a message, separate from any empty end record.
     required = (report["adds"] + max(report["adds"], report["executions"])
-                + report["broken_trades"] + trades + crosses)
+                + report["broken_trades"] + trades + crosses + 1)
     if (report["peak_orders"] > report["adds"] or required > report["messages"] or
             report["executions"] < min_executions):
         raise ValueError("inconsistent replay message counters")

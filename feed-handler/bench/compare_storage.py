@@ -172,8 +172,9 @@ def semantic(summary, source_bytes, variant, max_orders, max_levels):
     trades = (summary["trade_shares"] + max_shares - 1) // max_shares
     crosses = int(summary["cross_shares"] > 0)
     # A full execution can remove an order. Broken trades cannot.
+    # The closing system event is a message, separate from any empty end record.
     required = (summary["adds"] + max(summary["adds"], summary["executions"])
-                + summary["broken_trades"] + trades + crosses)
+                + summary["broken_trades"] + trades + crosses + 1)
     if (summary["peak_orders"] > summary["adds"] or required > summary["messages"] or
             summary["executions"] < min_executions):
         raise ValueError("inconsistent replay message counters")
