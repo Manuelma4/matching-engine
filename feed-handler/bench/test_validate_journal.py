@@ -115,7 +115,19 @@ class JournalCheckpointEvidence(unittest.TestCase):
             check({**report, "executions": 2, "executed_shares": 0x100000000, "non_printable_shares": 0})
             # A full execution may remove an order, but a broken trade cannot.
             half = report["messages"] // 2
-            check({**report, "adds": half, "broken_trades": report["messages"] % 2})
+            packed = {**report, "adds": half, "broken_trades": report["messages"] % 2,
+                      "trade_shares": 0, "cross_shares": 0}
+            check(packed)
+            for trades, crosses in [(1, 0), (0, 1)]:
+                with self.subTest(check=check.__name__, trades=trades, crosses=crosses):
+                    with self.assertRaisesRegex(ValueError, "message counters"):
+                        check({**packed, "trade_shares": trades, "cross_shares": crosses})
+            # Two spare slots can fit one P and one Q, or two P messages.
+            spare = {**packed, "adds": half - 1}
+            check({**spare, "trade_shares": 0xffffffff, "cross_shares": 1})
+            check({**spare, "trade_shares": 0x100000000})
+            with self.assertRaisesRegex(ValueError, "message counters"):
+                check({**spare, "trade_shares": 0x100000000, "cross_shares": 1})
             for changes in ({"adds": half + 1}, {"adds": half, "broken_trades": 2},
                             {"adds": capacity - 1}, {"executions": report["messages"]},
                             {"broken_trades": report["messages"]}, {"executions": 0},

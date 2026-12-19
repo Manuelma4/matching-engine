@@ -123,12 +123,13 @@ def validate_replay(report, source_bytes, source_hash, every, raw, blocks, max_o
     max_shares = (1 << 32) - 1
     min_executions = sum((report[key] + max_shares - 1) // max_shares
                          for key in ("executed_shares", "non_printable_shares"))
-    # Replacements reuse an order slot. Each add, execution or broken trade consumes a distinct message.
-    # A clean day ends empty. Each add needs a later removal, which can be
-    # a full execution but never a broken trade.
-    if (report["peak_orders"] > report["adds"] or
-            2 * report["adds"] + report["broken_trades"] > report["messages"] or
-            report["adds"] + report["executions"] + report["broken_trades"] > report["messages"] or
+    # P carries uint32 shares and Q carries uint64. Neither removes a live order.
+    trades = (report["trade_shares"] + max_shares - 1) // max_shares
+    crosses = int(report["cross_shares"] > 0)
+    # A full execution can remove an order. Broken trades cannot.
+    required = (report["adds"] + max(report["adds"], report["executions"])
+                + report["broken_trades"] + trades + crosses)
+    if (report["peak_orders"] > report["adds"] or required > report["messages"] or
             report["executions"] < min_executions):
         raise ValueError("inconsistent replay message counters")
     for key in ("unknown_ref", "duplicate_ref", "share_underflow", "capacity", "invalid_side",
