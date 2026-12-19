@@ -35,7 +35,8 @@ class JournalValidationArguments(unittest.TestCase):
         import validate_journal
 
         for changes in ({}, {"journal_bytes": 1}, {"version": True}, {"schema_version": 1.0},
-                        {"operation": "verify"}, {"input_identity_stable": False}, {"format": "raw"}):
+                        {"operation": "verify"}, {"input_identity_stable": False}, {"format": "raw"},
+                        {"blocks": 2}, {"block_payload_limit": 1024}, {"block_payload_limit": 1048576.0}):
             with self.subTest(changes=changes), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "reports"
                 args = [str(VALIDATOR), str(FEED), "--replay-tool", sys.executable, "--output", str(output)]
@@ -44,7 +45,11 @@ class JournalValidationArguments(unittest.TestCase):
                     if name == "raw" and not changes:
                         raise ValueError("reached raw replay")
                     self.assertIn(name, validate_journal.CREATION_RUNS, "unexpected replay")
-                    return {**journal.create(command[-2], command[-1]), **changes}
+                    report = journal.create(command[-2], command[-1])
+                    # The second creation must stand on its own even if the first is correct.
+                    if "blocks" in changes and name == validate_journal.CREATION_RUNS[0]:
+                        return report
+                    return {**report, **changes}
 
                 with patch.object(sys, "argv", args), patch.object(validate_journal, "run", create):
                     self.assertEqual(validate_journal.main(), 1)
@@ -52,6 +57,28 @@ class JournalValidationArguments(unittest.TestCase):
                 self.assertFalse(report["passed"])
                 self.assertEqual(report["runs"], {})
                 self.assertIn("creation metadata" if changes else "reached raw replay", report["error"])
+
+    def test_canonical_block_count_at_the_payload_boundary(self):
+        import journal
+        import validate_journal
+
+        for size, blocks in ((journal.BLOCK_LIMIT, 1), (journal.BLOCK_LIMIT + 1, 2)):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as directory:
+                source = Path(directory) / "source.bin"
+                source.write_bytes(bytes(size))
+                output = Path(directory) / "reports"
+                args = [str(VALIDATOR), str(source), "--replay-tool", sys.executable, "--output", str(output)]
+
+                def create(command, _output, name, **kwargs):
+                    if name == "raw":
+                        raise ValueError("reached raw replay")
+                    return journal.create(command[-2], command[-1])
+
+                with patch.object(sys, "argv", args), patch.object(validate_journal, "run", create):
+                    self.assertEqual(validate_journal.main(), 1)
+                report = json.loads((output / "evidence.json").read_text())
+                self.assertIn("reached raw replay", report["error"])
+                self.assertEqual([entry["blocks"] for entry in report["journals"]], [blocks, blocks])
 
     def test_explicit_empty_source_digest_fails_before_creating_output(self):
         with tempfile.TemporaryDirectory() as directory:

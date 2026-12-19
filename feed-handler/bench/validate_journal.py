@@ -26,6 +26,7 @@ from checkpoint_csv import checkpoint_lines
 MIN_FRAME_BYTES = 2 + 12
 MAX_FRAME_BYTES = 2 + 0xffff  # BinaryFILE uses a two-byte payload length.
 MAX_SUMMARY_BYTES = 1024 * 1024
+V1_BLOCK_LIMIT = 1 << 20
 JOURNAL_NAMES = ("day-1.jnl", "day-2.jnl")
 CREATION_RUNS = ("create-1", "create-2")
 REPLAY_RUNS = ("raw", "journal-1", "journal-2")
@@ -268,10 +269,14 @@ def main():
             result.get("source_sha256") == source_hash and type(result.get("blocks")) is int and result["blocks"] > 0 and
             result.get("canonical_packing") is True and result.get("input_identity_stable") is True
             for result in created)
+        # Canonical v1 packing fills each DATA block except possibly the last.
+        expected_blocks = (original[2] + V1_BLOCK_LIMIT - 1) // V1_BLOCK_LIMIT
         checks["valid_creation_metadata"] = all(
             result.get("operation") == "create" and result.get("format") == "itch-observed-wire-journal"
             and type(result.get("schema_version")) is int and result["schema_version"] == 1
             and type(result.get("version")) is int and result["version"] == 1
+            and type(result.get("block_payload_limit")) is int and result["block_payload_limit"] == V1_BLOCK_LIMIT
+            and result.get("blocks") == expected_blocks
             and type(result.get("journal_bytes")) is int and result["journal_bytes"] == stat[2]
             for result, stat in zip(created, journal_identities))
         if not checks["verified_source_identity"] or not checks["valid_creation_metadata"]:
