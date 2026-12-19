@@ -30,6 +30,18 @@ class JournalValidationArguments(unittest.TestCase):
             self.assertFalse(report.exists())
             self.assertEqual(list(Path(directory).iterdir()), [output])
 
+    def test_explicit_empty_source_digest_fails_before_creating_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "reports"
+            result = subprocess.run(
+                [sys.executable, str(VALIDATOR), str(FEED), "--replay-tool", sys.executable,
+                 "--output", str(output), "--expected-sha256", ""],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("expected SHA-256", result.stderr)
+            self.assertFalse(output.exists())
+
     def test_out_of_range_checkpoint_spacing_leaves_no_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "reports"

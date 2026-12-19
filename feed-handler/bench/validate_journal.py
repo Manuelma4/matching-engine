@@ -214,7 +214,7 @@ def main():
         parser.error("stage timeout must be a positive finite number of seconds")
     if not 0 < args.checkpoint_every < (1 << 64) or not 0 < args.max_orders <= 0xffffffff:
         parser.error("positive uint64 checkpoint spacing and uint32 order capacity required")
-    if args.expected_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
+    if args.expected_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
         parser.error("expected SHA-256 must be 64 lower-case hexadecimal characters")
     source, tool = args.input.resolve(), args.replay_tool.resolve()
     occupied = any(path is not None and (path.exists() or path.is_symlink())
@@ -253,7 +253,7 @@ def main():
         source_hash = sha256(source)
         evidence["input"] = {"name": source.name, "bytes": original[2], "sha256": source_hash,
                              "expected_sha256": args.expected_sha256}
-        if args.expected_sha256 and source_hash != args.expected_sha256:
+        if args.expected_sha256 is not None and source_hash != args.expected_sha256:
             raise ValueError("raw input does not match the retained expected identity")
         journals = [output / name for name in JOURNAL_NAMES]
         created = [run([sys.executable, root / "bench/journal.py", "create", source, journal],

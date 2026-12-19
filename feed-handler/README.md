@@ -311,6 +311,12 @@ python3 bench/validate_journal.py day.itch --replay-tool build/itch_journal_repl
   --checkpoint-every 10000000 --output out/journal-validation
 ```
 
+If you have an independently recorded digest for the input file, add
+`--expected-sha256 "$EXPECTED_SHA256"`. The argument must contain exactly 64
+lowercase hexadecimal characters. An empty value stops the command before
+it creates the output directory. Omitting the option skips the comparison
+against the external digest.
+
 For unattended runs, add `--stage-timeout SECONDS` to limit each journal creation
 and replay subprocess. A timed-out stage fails the validation and keeps its
 partial stdout and stderr logs in the private evidence directory. Choose a limit
