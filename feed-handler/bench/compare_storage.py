@@ -34,6 +34,7 @@ COUNTERS = ("messages", "records", "input_bytes", "consumed_bytes", "end_records
             "final_orders", "adds", "executions", "executed_shares", "non_printable_shares",
             "trade_shares", "cross_shares", "broken_trades", *ANOMALIES)
 MIN_FRAME_BYTES = 2 + 12  # BinaryFILE length prefix and the shortest supported ITCH message.
+CLOSING_FRAME_BYTES = 2 + 12  # BinaryFILE prefix and ITCH System Event (S).
 MAX_FRAME_BYTES = 2 + 0xffff
 CHECKPOINT_HEADER = ("sequence", "source_offset", "timestamp_ns", "live_orders", "book_hash", "state_hash")
 HEX16 = re.compile(r"[0-9a-f]{16}\Z")
@@ -208,11 +209,13 @@ def checkpoints(path, summary, every):
                     any(HEX16.fullmatch(value) is None for value in row[4:])):
                 raise ValueError("invalid checkpoint sequence, source extent or state")
             frames = sequence - previous_sequence
-            if not frames * MIN_FRAME_BYTES <= offset - previous_offset <= frames * MAX_FRAME_BYTES:
-                raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
+            span = offset - previous_offset
             # The closing system event consumes bytes but cannot change the book.
             if summary.get("end_of_messages") and sequence == summary["messages"]:
                 frames -= 1
+                span -= CLOSING_FRAME_BYTES
+            if not frames * MIN_FRAME_BYTES <= span <= frames * MAX_FRAME_BYTES:
+                raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
             # Each remaining message adds or removes at most one live order.
             if abs(live - previous_live) > frames:
                 raise ValueError("checkpoint live order change exceeds the message count")

@@ -24,6 +24,7 @@ from checkpoint_csv import checkpoint_lines
 
 # The shortest ITCH 5.0 messages (S and W) have 12 payload bytes.
 MIN_FRAME_BYTES = 2 + 12
+CLOSING_FRAME_BYTES = 2 + 12  # BinaryFILE prefix and ITCH System Event (S).
 MAX_FRAME_BYTES = 2 + 0xffff  # BinaryFILE uses a two-byte payload length.
 MAX_SUMMARY_BYTES = 1024 * 1024
 V1_BLOCK_LIMIT = 1 << 20
@@ -169,13 +170,15 @@ def checkpoint_summary(path, report, every):
                     not 0 <= timestamp < (1 << 48) or not 0 <= live <= report["peak_orders"]):
                 raise ValueError("unexpected checkpoint sequence, source offset or value")
             frames = sequence - previous_sequence
-            if not frames * MIN_FRAME_BYTES <= offset - previous_offset <= frames * MAX_FRAME_BYTES:
-                raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
+            span = offset - previous_offset
             if not all(re.fullmatch(r"[0-9a-f]{16}", row[key]) for key in ("book_hash", "state_hash")):
                 raise ValueError("malformed checkpoint fingerprint")
             # The closing system event consumes bytes but cannot change the book.
             if report.get("end_of_messages") and sequence == report["messages"]:
                 frames -= 1
+                span -= CLOSING_FRAME_BYTES
+            if not frames * MIN_FRAME_BYTES <= span <= frames * MAX_FRAME_BYTES:
+                raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
             # Each remaining message adds or removes at most one live order.
             if abs(live - previous_live) > frames:
                 raise ValueError("checkpoint live order change exceeds the message count")

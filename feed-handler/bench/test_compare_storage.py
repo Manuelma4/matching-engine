@@ -8,6 +8,28 @@ from compare_storage import checkpoints
 
 
 class StorageCheckpoints(unittest.TestCase):
+    def test_isolated_closing_event_has_a_fixed_wire_size(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        summary = {"messages": 3, "checkpoints": 3, "end_records": 0, "end_of_messages": True,
+                   "adds": 1, "peak_orders": 1, "final_orders": 0,
+                   "book_hash": fingerprint, "state_hash": fingerprint}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            for offset in (73, 74):
+                path.write_text("sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash\n"
+                                f"1,38,0,1,{fingerprint},{fingerprint}\n"
+                                f"2,59,0,0,{fingerprint},{fingerprint}\n"
+                                f"3,{offset},0,0,{fingerprint},{fingerprint}\n")
+                for check in (checkpoints, checkpoint_summary):
+                    with self.subTest(check=check.__name__, offset=offset):
+                        if offset == 73:
+                            self.assertEqual(check(path, dict(summary, input_bytes=offset), 1)["rows"], 3)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "offset span"):
+                                check(path, dict(summary, input_bytes=offset), 1)
+
     def test_closing_system_event_cannot_remove_the_last_live_order(self):
         from validate_journal import checkpoint_summary
 
