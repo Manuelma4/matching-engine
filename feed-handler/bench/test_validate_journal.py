@@ -171,6 +171,14 @@ class JournalCheckpointEvidence(unittest.TestCase):
         def storage(row):
             semantic(row, row["input_bytes"], "open_addressed", capacity, capacity)
 
+        # A session containing only system events can have an empty book.
+        empty = {**report, "adds": 0, "peak_orders": 0, "executions": 0,
+                 "executed_shares": 0, "non_printable_shares": 0}
+        journal(empty)
+        for counter in ("adds", "executions"):
+            with self.subTest(counter=counter), self.assertRaisesRegex(ValueError, "message counters"):
+                journal({**empty, counter: 1})
+
         for check in (journal, storage):
             check(report)
             check({**report, "executions": 2, "executed_shares": 0xffffffff, "non_printable_shares": 0xffffffff})

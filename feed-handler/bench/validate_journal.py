@@ -131,6 +131,9 @@ def validate_replay(report, source_bytes, source_hash, every, raw, blocks, max_o
     # The closing system event is a message, separate from any empty end record.
     required = (report["adds"] + max(report["adds"], report["executions"])
                 + report["broken_trades"] + trades + crosses + 1)
+    # A clean add occupies a slot, and an execution requires a live reference.
+    if (report["peak_orders"] == 0 and (report["adds"] or report["executions"])):
+        raise ValueError("inconsistent replay message counters for an empty book")
     if (report["peak_orders"] > report["adds"] or required > report["messages"] or
             report["executions"] < min_executions):
         raise ValueError("inconsistent replay message counters")
