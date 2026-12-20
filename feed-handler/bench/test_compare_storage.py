@@ -8,6 +8,26 @@ from compare_storage import checkpoints
 
 
 class StorageCheckpoints(unittest.TestCase):
+    def test_closing_system_event_cannot_remove_the_last_live_order(self):
+        from validate_journal import checkpoint_summary
+
+        fingerprint = "1234567890abcdef"
+        summary = {"messages": 3, "checkpoints": 2, "input_bytes": 100, "end_records": 0,
+                   "end_of_messages": True, "adds": 1, "peak_orders": 1, "final_orders": 0,
+                   "book_hash": fingerprint, "state_hash": fingerprint}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoints.csv"
+            path.write_text("sequence,source_offset,timestamp_ns,live_orders,book_hash,state_hash\n"
+                            f"2,86,0,1,{fingerprint},{fingerprint}\n3,100,0,0,{fingerprint},{fingerprint}\n")
+            for check in (checkpoints, checkpoint_summary):
+                with self.subTest(check=check.__name__), self.assertRaisesRegex(ValueError, "live order"):
+                    check(path, summary, 2)
+
+            # A delete before the closing event leaves enough room to empty the book.
+            path.write_text(path.read_text().replace("3,100,", "4,121,"))
+            for check in (checkpoints, checkpoint_summary):
+                self.assertEqual(check(path, dict(summary, messages=4, input_bytes=121), 2)["rows"], 2)
+
     def test_checkpoint_rows_use_the_unquoted_single_line_wire_format(self):
         from validate_journal import checkpoint_summary
 

@@ -210,7 +210,10 @@ def checkpoints(path, summary, every):
             frames = sequence - previous_sequence
             if not frames * MIN_FRAME_BYTES <= offset - previous_offset <= frames * MAX_FRAME_BYTES:
                 raise ValueError("checkpoint offset span cannot hold the declared ITCH frames")
-            # Each ITCH message adds or removes at most one live order, including partial intervals.
+            # The closing system event consumes bytes but cannot change the book.
+            if summary.get("end_of_messages") and sequence == summary["messages"]:
+                frames -= 1
+            # Each remaining message adds or removes at most one live order.
             if abs(live - previous_live) > frames:
                 raise ValueError("checkpoint live order change exceeds the message count")
             # A hidden peak needs spare adds beyond the growth already required by the samples.
