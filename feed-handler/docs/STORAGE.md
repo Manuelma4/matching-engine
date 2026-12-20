@@ -120,6 +120,10 @@ With both decompressed inputs already under `feed-handler/data/`, run:
 )
 ```
 
+Choose case names that remain unique when lowercased. For example, `DayA`
+and `daya` would share checkpoint files on a case-insensitive volume.
+The runner rejects such pairs before creating the output directory.
+
 The runner creates the new `run` directory and writes its aggregate
 `evidence.json` there. Keep the recorded results below as historical evidence.
 

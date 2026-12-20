@@ -319,8 +319,10 @@ def main(argv=None):
     if args.runs < 5 or not 0 < args.checkpoint_every < (1 << 64) or args.timeout_seconds <= 0:
         parser.error("at least five runs, positive uint64 checkpoint spacing and positive timeout required")
     names = [case[0] for case in args.case]
-    if len(set(names)) != len(names) or any(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}", name) is None for name in names):
-        parser.error("case names must be distinct safe identifiers")
+    if any(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}", name) is None for name in names):
+        parser.error("case names must be safe identifiers")
+    if len({name.casefold() for name in names}) != len(names):
+        parser.error("case names must be distinct ignoring case")
     try:
         cases = [{"name": name, "path": Path(path).resolve(), "fit_orders": int(cap)} for name, path, cap in args.case]
     except ValueError:

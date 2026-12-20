@@ -64,3 +64,14 @@ class AuditOutputPaths(unittest.TestCase):
                     self.assertEqual(exc.exception.code, 2)
                     self.assertFalse(output.parent.exists())
                     self.assertEqual(blocked.read_text(), "unchanged")
+
+    def test_storage_case_names_cannot_alias_checkpoint_files(self):
+        from compare_storage import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "work"
+            with self.assertRaises(SystemExit) as exc:
+                main(["--open-dir", directory, "--std-dir", directory, "--output", str(output),
+                      "--case", "DayA", "first.bin", "16", "--case", "daya", "second.bin", "16"])
+            self.assertEqual(exc.exception.code, 2)
+            self.assertFalse(output.exists())
