@@ -18,6 +18,7 @@ import platform
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 
 from checkpoint_csv import checkpoint_lines
@@ -523,9 +524,16 @@ def main(argv=None):
     evidence["passed"] = (not evidence["errors"] and
         evidence["checks"].get("all_requested_runs_complete") is True and
         all(value is True for value in evidence["checks"].values()))
-    with report_path.open("x") as stream:
-        json.dump(evidence, stream, indent=2, allow_nan=False)
-        stream.write("\n")
+    try:
+        # Keep the final name absent until the complete JSON has been closed.
+        with TemporaryDirectory(dir=report_path.parent, prefix=".storage-report-") as directory:
+            staged = Path(directory) / report_path.name
+            with staged.open("x", encoding="utf-8") as stream:
+                json.dump(evidence, stream, indent=2, allow_nan=False)
+                stream.write("\n")
+            os.link(staged, report_path)
+    except (OSError, ValueError) as error:
+        parser.error(f"Cannot publish storage report: {error}")
     print(f"{'PASS' if evidence['passed'] else 'FAIL'}: {report_path}")
     return 0 if evidence["passed"] else 1
 

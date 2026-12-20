@@ -1,8 +1,10 @@
 from pathlib import Path
+import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -75,3 +77,47 @@ class AuditOutputPaths(unittest.TestCase):
                       "--case", "DayA", "first.bin", "16", "--case", "daya", "second.bin", "16"])
             self.assertEqual(exc.exception.code, 2)
             self.assertFalse(output.exists())
+
+    def run_without_build(self, root):
+        from compare_storage import main
+
+        return main(["--open-dir", str(root / "absent"), "--std-dir", str(root),
+                     "--output", str(root / "work"), "--report", str(root / "report.json"),
+                     "--case", "day", "raw", "16"])
+
+    def test_storage_keeps_a_complete_diagnostic_for_a_failed_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(self.run_without_build(root), 1)
+            evidence = json.loads((root / "report.json").read_text())
+            self.assertIs(evidence["passed"], False)
+            self.assertTrue(evidence["errors"])
+
+    def test_storage_report_write_failure_leaves_no_partial_file(self):
+        def fail_after_prefix(data, stream, **kwargs):
+            stream.write("{")
+            raise OSError("test write error")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch("compare_storage.json.dump", side_effect=fail_after_prefix), self.assertRaises(SystemExit) as exc:
+                self.run_without_build(root)
+            self.assertEqual(exc.exception.code, 2)
+            self.assertEqual(set(root.iterdir()), {root / "work"})
+
+    def test_storage_report_does_not_replace_a_concurrent_writer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "report.json"
+            dump = json.dump
+
+            def concurrent_write(data, stream, **kwargs):
+                with report.open("x") as other:
+                    other.write("other run")
+                dump(data, stream, **kwargs)
+
+            with patch("compare_storage.json.dump", side_effect=concurrent_write), self.assertRaises(SystemExit) as exc:
+                self.run_without_build(root)
+            self.assertEqual(exc.exception.code, 2)
+            self.assertEqual(report.read_text(), "other run")
+            self.assertEqual(set(root.iterdir()), {root / "work", report})

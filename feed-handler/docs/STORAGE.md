@@ -124,8 +124,12 @@ Choose case names that remain unique when lowercased. For example, `DayA`
 and `daya` would share checkpoint files on a case-insensitive volume.
 The runner rejects such pairs before creating the output directory.
 
-The runner creates the new `run` directory and writes its aggregate
-`evidence.json` there. Keep the recorded results below as historical evidence.
+The runner creates the new `run` directory and writes `evidence.json` there
+unless you supply `--report`. A failed comparison still produces a diagnostic
+report and exits with code 1. The runner closes the complete JSON file before
+linking it to the final name. Use a filesystem that supports hard links. If
+writing or linking fails, the command exits with code 2 and leaves any
+competing report untouched. Keep the results below as historical evidence.
 
 ## Recorded results, 2026-10-22
 
