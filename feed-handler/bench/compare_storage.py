@@ -335,6 +335,19 @@ def main(argv=None):
         parser.error("private output directory and aggregate report must both be fresh")
     if report_path == output:
         parser.error("aggregate report path equals the private output directory")
+    if report_path in output.parents:
+        parser.error("aggregate report cannot be a directory required by the private output")
+    for destination in (output, report_path):
+        parent = next(path for path in destination.parents if path.exists() or path.is_symlink())
+        if not parent.is_dir():
+            parser.error("output and report require directory parents")
+    if output in report_path.parents:
+        # A nested report directory can also occupy a future child process file.
+        first = report_path.relative_to(output).parts[0].casefold()
+        if re.fullmatch(r"correctness-.+-(default|fit)-(open_addressed|std_unordered)\.csv"
+                        r"|[0-9]{4,}-(correctness|memory|timing)-.+-(default|fit)-"
+                        r"(open_addressed|std_unordered)\.(json|stderr)", first):
+            parser.error("report path conflicts with a private run artifact")
     if ROOT in output.parents:
         ignored = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", str(output)], capture_output=True)
         if ignored.returncode != 0:

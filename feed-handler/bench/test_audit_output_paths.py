@@ -44,3 +44,23 @@ class AuditOutputPaths(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             self.assertIn("aggregate report path equals the private output directory", result.stderr)
             self.assertFalse(output.exists())
+
+    def test_bad_report_destinations_fail_before_creating_the_run(self):
+        from compare_storage import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            blocked = root / "file"
+            blocked.write_text("unchanged")
+            output = root / "run/private"
+            for report in (blocked / "stats.json", root / "run",
+                           output / "correctness-demo-fit-open_addressed.CSV",
+                           output / "0001-correctness-demo-default-std_unordered.json",
+                           output / "0001-correctness-demo-default-std_unordered.stderr" / "report"):
+                with self.subTest(report=report):
+                    with self.assertRaises(SystemExit) as exc:
+                        main(["--open-dir", directory, "--std-dir", directory, "--case", "demo", "raw", "12",
+                              "--output", str(output), "--report", str(report)])
+                    self.assertEqual(exc.exception.code, 2)
+                    self.assertFalse(output.parent.exists())
+                    self.assertEqual(blocked.read_text(), "unchanged")
