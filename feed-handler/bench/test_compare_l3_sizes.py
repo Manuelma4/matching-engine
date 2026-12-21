@@ -307,3 +307,25 @@ class SourceFrameSpacing(unittest.TestCase):
         summary["consumed_prefix_bytes"] = 38
         with self.assertRaisesRegex(ValueError, "source frame spacing"):
             _export(json.dumps(summary).encode(), inventory)
+
+    def test_summary_share_capacity_is_checked_before_parsing_order_rows(self):
+        import json
+
+        from compare_l3 import read_summary
+
+        for side in ("bid", "ask"):
+            with self.subTest(side=side), tempfile.TemporaryDirectory() as directory:
+                summary, inventory = self.deep_export()
+                counts = summary["states"][0][side]
+                counts["shares"] = counts["orders"] * ((1 << 32) - 1)
+                path = Path(directory) / "summary.json"
+                path.write_text(json.dumps(summary))
+                self.assertEqual(read_summary(path), summary)
+
+                counts["shares"] += 1
+                path.write_text(json.dumps(summary))
+                orders = Path(directory) / "orders.csv"
+                orders.write_bytes(inventory)
+                with patch("compare_l3.read_orders", side_effect=AssertionError("unexpected CSV parsing")):
+                    with self.assertRaisesRegex(ValueError, "shares exceed"):
+                        read_export(orders, path)

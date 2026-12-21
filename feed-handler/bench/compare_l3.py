@@ -181,6 +181,9 @@ def read_summary(path):
             else:
                 require(1 <= counts["levels"] <= counts["orders"] <= counts["shares"] and
                         uint(counts["best_price4"], 1, I32), "populated side has invalid totals/best price")
+                # The aggregate is wider than the uint32 quantity of each order.
+                require(counts["shares"] <= counts["orders"] * U32,
+                        "side shares exceed the capacity of the declared orders")
         require(state["exported_orders"] == state["bid"]["orders"] + state["ask"]["orders"],
                 "state order totals disagree")
         # A message can add at most one order across all selected symbols.
