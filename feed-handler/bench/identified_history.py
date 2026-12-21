@@ -267,6 +267,7 @@ def _export(summary_blob, orders_blob):
         coverage['deep_multiorder_states'] += int(both and any(side['levels'] > 1 for side in sides) and any(order['fifo_rank'] > 1 for order in inventory))
         flat.extend(dict(state_id=index, **order) for order in inventory)
     require(previous['sequence'] == summary['scanned_messages'] and previous['frame_end_offset'] == summary['consumed_prefix_bytes'], "L3 prefix does not end at last request")
+    l3.validate_inventory_changes(states)
     require(coverage['deep_multiorder_states'] > 0, "L3 evidence lacks populated deep/FIFO coverage")
     return dict(summary=summary, orders=flat, coverage=coverage)
 

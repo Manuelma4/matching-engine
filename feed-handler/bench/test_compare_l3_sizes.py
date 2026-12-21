@@ -230,11 +230,9 @@ class SourceFrameSpacing(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "orders exceed"):
                 read_summary(path)
 
-    def test_retained_export_checks_space_for_frames_in_the_prefix(self):
-        import json
-
+    @staticmethod
+    def deep_export():
         from compare_l3 import VALIDATION_KEYS
-        from identified_history import _export
 
         inventory = b"""state_id,side,price4,fifo_rank,reference,shares
 1,B,10000,1,1,10
@@ -255,6 +253,51 @@ class SourceFrameSpacing(unittest.TestCase):
             "scanned_messages": 8, "consumed_prefix_bytes": 288, "validation_scope": "selected_symbols_only",
             "validation": dict.fromkeys(VALIDATION_KEYS, 0), "states": [state], "passed": True,
         }
+        return summary, inventory
+
+    def test_inventory_changes_fit_between_requested_frames(self):
+        import json
+
+        from compare_l3 import read_summary
+        from identified_history import _export
+
+        empty = {"orders": 0, "levels": 0, "shares": 0, "best_price4": None}
+        for growing in (True, False):
+            for gap in (3, 4):
+                with self.subTest(growing=growing, gap=gap), tempfile.TemporaryDirectory() as directory:
+                    summary, inventory = self.deep_export()
+                    full, = summary["states"]
+                    if growing:
+                        source = dict(sequence=8 - gap, frame_offset=122, frame_end_offset=136,
+                                      timestamp_ns=5, type="S", body_bytes=12)
+                        full["state_id"] = 2
+                        inventory = inventory.replace(b"\n1,", b"\n2,")
+                    else:
+                        source = dict(sequence=8 + gap, frame_offset=351, frame_end_offset=372,
+                                      timestamp_ns=15, type="D", body_bytes=19)
+                        summary.update(scanned_messages=8 + gap, input_bytes=372, consumed_prefix_bytes=372)
+                    flat = dict(full, state_id=1 if growing else 2, source=source,
+                                exported_orders=0, bid=empty, ask=empty)
+                    summary["states"] = [flat, full] if growing else [full, flat]
+                    data = json.dumps(summary).encode()
+                    path = Path(directory) / "summary.json"
+                    path.write_bytes(data)
+                    if gap == 4:
+                        self.assertEqual(read_summary(path), summary)
+                        self.assertEqual(_export(data, inventory)["coverage"]["empty_books"], 1)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "inventory change"):
+                            read_summary(path)
+                        with self.assertRaisesRegex(ValueError, "inventory change"):
+                            _export(data, inventory)
+
+    def test_retained_export_checks_space_for_frames_in_the_prefix(self):
+        import json
+
+        from identified_history import _export
+
+        summary, inventory = self.deep_export()
+        source = summary["states"][0]["source"]
         self.assertEqual(_export(json.dumps(summary).encode(), inventory)["coverage"]["deep_multiorder_states"], 1)
         source["sequence"] = summary["scanned_messages"] = 3
         with self.assertRaisesRegex(ValueError, "orders exceed"):

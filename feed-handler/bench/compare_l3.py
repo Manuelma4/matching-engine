@@ -102,6 +102,21 @@ def validate_source_spacing(source, previous):
             "source frame spacing disagrees with the sequence gap")
 
 
+def validate_inventory_changes(states):
+    """Bound each symbol's net order change between complete post-message states."""
+    previous = {}
+    for state in states:
+        symbol = state["symbol"]
+        sequence, count = state["source"]["sequence"], state["exported_orders"]
+        if symbol in previous:
+            prior_sequence, prior_count = previous[symbol]
+            # An add or removal changes the live count by one. A replacement
+            # retires one reference and opens another in the same message.
+            require(abs(count - prior_count) <= sequence - prior_sequence,
+                    "L3 inventory change exceeds the intervening message count")
+        previous[symbol] = sequence, count
+
+
 def read_summary(path):
     require(stat_identity(path)[2] <= MAX_JSON_BYTES, "summary exceeds the bounded JSON size")
     with Path(path).open("rb") as stream:
@@ -175,6 +190,7 @@ def read_summary(path):
         require(total_orders <= MAX_ORDERS, "export exceeds the hard total-order bound")
     require(previous["sequence"] == summary["scanned_messages"] and
             previous["frame_end_offset"] == summary["consumed_prefix_bytes"], "prefix does not end at the last requested state")
+    validate_inventory_changes(states)
     return summary
 
 
