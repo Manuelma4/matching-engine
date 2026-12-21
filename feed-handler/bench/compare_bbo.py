@@ -257,7 +257,10 @@ def compare_outputs(local_csv, reference_csv, local_summary, reference_summary,
         max_shares = (1 << 32) - 1
         minimum_peak = max(((ask + max_shares - 1) // max_shares + (bid + max_shares - 1) // max_shares
                             for _, _, ask, _, bid in local_rows), default=0)
-        checks["local_peak_orders_consistent"] = minimum_peak <= local["peak_orders"] <= local["messages"]
+        # A strict run starts and ends empty. Every peak order needs a
+        # separate add and removal, and the closing system event cannot do either.
+        maximum_peak = (local["messages"] - 1) // 2
+        checks["local_peak_orders_consistent"] = minimum_peak <= local["peak_orders"] <= maximum_peak
         first = (local["first_accepted_timestamp_ns"] // interval_ns + 1) * interval_ns
         last = local["last_accepted_timestamp_ns"] // interval_ns * interval_ns
         expected_rows = (last - first) // interval_ns + 1

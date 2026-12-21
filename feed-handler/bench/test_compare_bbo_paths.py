@@ -263,6 +263,15 @@ class ComparisonEvidenceIdentity(unittest.TestCase):
                 self.assertEqual(result["passed"], valid, result["errors"])
                 self.assertEqual(result["checks"]["local_peak_orders_consistent"], valid)
 
+    def test_peak_orders_leave_room_to_drain_the_book_and_close(self):
+        # Ten messages can accommodate four adds, four removals and C.
+        # A fifth add and removal leave no room for the closing event.
+        for peak, valid in ((4, True), (5, False)):
+            with self.subTest(peak=peak):
+                result, _, _ = self.compare_fixture(peak=peak)
+                self.assertEqual(result["checks"]["local_peak_orders_consistent"], valid)
+                self.assertEqual(result["passed"], valid)
+
     def test_peak_orders_covers_all_shares_at_both_best_prices(self):
         maximum = (1 << 32) - 1
         for shares, peak, valid in ((maximum, 2, True), (maximum + 1, 2, False),
