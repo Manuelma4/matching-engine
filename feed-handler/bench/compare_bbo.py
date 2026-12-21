@@ -252,8 +252,11 @@ def compare_outputs(local_csv, reference_csv, local_summary, reference_summary,
             result["snapshots"][label].update(info)
     if checks["local_summary_valid"] and checks["reference_summary_valid"]:
         checks["same_message_count"] = local["messages"] == reference["messages_read"]
-        # Each displayed side needs at least one order. One input message can add at most one.
-        minimum_peak = 2 if result["snapshots"]["local"]["two_sided_book_rows"] else 1
+        # Both best levels coexist. Their aggregate sizes can exceed a single
+        # ITCH order's uint32 share field, so round up each side separately.
+        max_shares = (1 << 32) - 1
+        minimum_peak = max(((ask + max_shares - 1) // max_shares + (bid + max_shares - 1) // max_shares
+                            for _, _, ask, _, bid in local_rows), default=0)
         checks["local_peak_orders_consistent"] = minimum_peak <= local["peak_orders"] <= local["messages"]
         first = (local["first_accepted_timestamp_ns"] // interval_ns + 1) * interval_ns
         last = local["last_accepted_timestamp_ns"] // interval_ns * interval_ns

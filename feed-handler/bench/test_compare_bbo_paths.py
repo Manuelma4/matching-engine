@@ -263,6 +263,15 @@ class ComparisonEvidenceIdentity(unittest.TestCase):
                 self.assertEqual(result["passed"], valid, result["errors"])
                 self.assertEqual(result["checks"]["local_peak_orders_consistent"], valid)
 
+    def test_peak_orders_covers_all_shares_at_both_best_prices(self):
+        maximum = (1 << 32) - 1
+        for shares, peak, valid in ((maximum, 2, True), (maximum + 1, 2, False),
+                                    (maximum + 1, 3, True), ((1 << 64) - 1, 10, False)):
+            with self.subTest(shares=shares, peak=peak):
+                result, _, _ = self.compare_fixture(peak=peak, ask_size=shares)
+                self.assertEqual(result["passed"], valid, result["errors"])
+                self.assertEqual(result["checks"]["local_peak_orders_consistent"], valid)
+
     def test_hashes_are_bound_to_the_outputs_read_for_the_comparison(self):
         for replaced in (None, "local.csv", "reference.json"):
             with self.subTest(replaced=replaced):
@@ -276,7 +285,7 @@ class ComparisonEvidenceIdentity(unittest.TestCase):
                     self.assertEqual(result["snapshots"]["local"]["sha256"], csv_hash)
                     self.assertEqual(result["summary_files"]["reference"], summary_identity)
 
-    def compare_fixture(self, *, replaced=None, peak=2, two_sided=True):
+    def compare_fixture(self, *, replaced=None, peak=2, two_sided=True, ask_size=12):
         from unittest.mock import patch
 
         import compare_bbo as bbo
@@ -288,7 +297,7 @@ class ComparisonEvidenceIdentity(unittest.TestCase):
             )
             for path in (local_csv, reference_csv):
                 bid = "100,10" if two_sided else "-9999999999,0"
-                path.write_text(",".join(bbo.HEADER) + f"\n1000000000,200,12,{bid}\n")
+                path.write_text(",".join(bbo.HEADER) + f"\n1000000000,200,{ask_size},{bid}\n")
             local_summary.write_text(json.dumps({
                 **dict.fromkeys(bbo.ANOMALIES, 0), "schema_version": 1, "locate": 1, "messages": 10,
                 "input_bytes": 100, "snapshots_written": 1, "first_snapshot_ns": 10**9,
