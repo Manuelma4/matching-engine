@@ -248,6 +248,7 @@ def _export(summary_blob, orders_blob):
         known_source, refs = by_source.setdefault(source['sequence'], (source, set()))
         require(same(known_source, source) and not (refs & {order['reference'] for order in inventory}), "cross-symbol L3 source/ref conflict")
         refs.update(order['reference'] for order in inventory)
+        require(len(refs) <= source['sequence'], "L3 live orders exceed the source message count")
         require(uint(state['exported_orders']) and state['exported_orders'] == len(inventory), "L3 complete order count mismatch")
         sides = []
         for name, code in (('bid', 'B'), ('ask', 'S')):

@@ -123,7 +123,7 @@ def read_summary(path):
     states = summary.get("states")
     require(type(states) is list and 1 <= len(states) <= MAX_STATES, "missing or excessive state coverage")
     symbol_locates, locate_symbols, selected, previous = {}, {}, set(), None
-    total_orders = 0
+    total_orders = frame_orders = 0
     for index, state in enumerate(states, 1):
         require(type(state) is dict and type(state.get("state_id")) is int and state["state_id"] == index,
                 "state ids must be consecutive from one")
@@ -148,6 +148,8 @@ def read_summary(path):
         require((symbol, source["sequence"]) not in selected, "duplicate requested symbol/source state")
         selected.add((symbol, source["sequence"]))
         validate_source_spacing(source, previous)
+        if previous is None or previous["sequence"] != source["sequence"]:
+            frame_orders = 0
         previous = source
         require(state.get("complete") is True and state.get("truncated", False) is False,
                 "an incomplete or truncated state cannot pass")
@@ -166,6 +168,9 @@ def read_summary(path):
                         uint(counts["best_price4"], 1, I32), "populated side has invalid totals/best price")
         require(state["exported_orders"] == state["bid"]["orders"] + state["ask"]["orders"],
                 "state order totals disagree")
+        # A message can add at most one order across all selected symbols.
+        frame_orders += state["exported_orders"]
+        require(frame_orders <= source["sequence"], "live orders exceed the source message count")
         total_orders += state["exported_orders"]
         require(total_orders <= MAX_ORDERS, "export exceeds the hard total-order bound")
     require(previous["sequence"] == summary["scanned_messages"] and

@@ -202,6 +202,34 @@ class SourceFrameSpacing(unittest.TestCase):
                 else:
                     self.assertEqual(read_summary(path), summary)
 
+    def test_same_frame_orders_share_one_message_budget_across_symbols(self):
+        import json
+
+        from compare_l3 import VALIDATION_KEYS, read_summary
+
+        source = {"sequence": 2, "frame_offset": 38, "frame_end_offset": 76,
+                  "timestamp_ns": 10, "type": "A", "body_bytes": 36}
+        states = [
+            {"state_id": i, "symbol": symbol, "locate": i, "source": source, "complete": True,
+             "exported_orders": 1,
+             "bid": {"orders": 1, "levels": 1, "shares": 10, "best_price4": 10000},
+             "ask": {"orders": 0, "levels": 0, "shares": 0, "best_price4": None}}
+            for i, symbol in enumerate(("AAA", "BBB"), 1)
+        ]
+        summary = {
+            "schema_version": 1, "boundary": "post_message", "input_bytes": 76,
+            "scanned_messages": 2, "consumed_prefix_bytes": 76, "validation_scope": "selected_symbols_only",
+            "validation": dict.fromkeys(VALIDATION_KEYS, 0), "states": states, "passed": True,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "summary.json"
+            path.write_text(json.dumps(summary))
+            self.assertEqual(read_summary(path), summary)
+            states[1]["bid"]["orders"] = states[1]["exported_orders"] = 2
+            path.write_text(json.dumps(summary))
+            with self.assertRaisesRegex(ValueError, "orders exceed"):
+                read_summary(path)
+
     def test_retained_export_checks_space_for_frames_in_the_prefix(self):
         import json
 
@@ -228,6 +256,10 @@ class SourceFrameSpacing(unittest.TestCase):
             "validation": dict.fromkeys(VALIDATION_KEYS, 0), "states": [state], "passed": True,
         }
         self.assertEqual(_export(json.dumps(summary).encode(), inventory)["coverage"]["deep_multiorder_states"], 1)
+        source["sequence"] = summary["scanned_messages"] = 3
+        with self.assertRaisesRegex(ValueError, "orders exceed"):
+            _export(json.dumps(summary).encode(), inventory)
+        source["sequence"] = summary["scanned_messages"] = 8
         source.update(frame_offset=0, frame_end_offset=38)
         summary["consumed_prefix_bytes"] = 38
         with self.assertRaisesRegex(ValueError, "source frame spacing"):
