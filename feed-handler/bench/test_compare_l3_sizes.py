@@ -329,3 +329,29 @@ class SourceFrameSpacing(unittest.TestCase):
                 with patch("compare_l3.read_orders", side_effect=AssertionError("unexpected CSV parsing")):
                     with self.assertRaisesRegex(ValueError, "shares exceed"):
                         read_export(orders, path)
+
+
+class SharedInventoryBudget(unittest.TestCase):
+    def test_interleaved_symbols_cannot_claim_the_same_frames(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(symbol, sequence, orders):
+            return dict(symbol=symbol, source=dict(sequence=sequence), exported_orders=orders)
+
+        # A needs both messages after 10. B cannot also grow after 11
+        # unless a third message is available. Earlier spare frames do not help.
+        prefix = [state("A", 10, 2), state("B", 11, 0), state("A", 12, 0)]
+        with self.assertRaisesRegex(ValueError, "inventory change"):
+            validate_inventory_changes(prefix + [state("B", 12, 1)])
+        validate_inventory_changes(prefix + [state("B", 13, 1)])
+        validate_inventory_changes(prefix + [state("B", 12, 0)])
+
+    def test_initial_exports_share_the_prefix_even_at_distinct_sequences(self):
+        from compare_l3 import validate_inventory_changes
+
+        states = [dict(symbol="A", source=dict(sequence=2), exported_orders=2),
+                  dict(symbol="B", source=dict(sequence=3), exported_orders=2)]
+        with self.assertRaisesRegex(ValueError, "inventory change"):
+            validate_inventory_changes(states)
+        states[1]["source"]["sequence"] = 4
+        validate_inventory_changes(states)

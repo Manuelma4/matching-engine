@@ -103,18 +103,25 @@ def validate_source_spacing(source, previous):
 
 
 def validate_inventory_changes(states):
-    """Bound each symbol's net order change between complete post-message states."""
+    """Check that complete symbol inventories fit a shared stream of messages."""
     previous = {}
+    demand = {}
     for state in states:
         symbol = state["symbol"]
         sequence, count = state["source"]["sequence"], state["exported_orders"]
-        if symbol in previous:
-            prior_sequence, prior_count = previous[symbol]
-            # An add or removal changes the live count by one. A replacement
-            # retires one reference and opens another in the same message.
-            require(abs(count - prior_count) <= sequence - prior_sequence,
-                    "L3 inventory change exceeds the intervening message count")
+        start, prior_count = previous.get(symbol, (0, 0))
         previous[symbol] = sequence, count
+        # A net change needs at least this many distinct adds or removals
+        # after start. Replacements leave the number of orders unchanged.
+        demand[start] = demand.get(start, 0) + abs(count - prior_count)
+        # States arrive in sequence order. For each possible left boundary,
+        # count only changes wholly inside (boundary, sequence]. At most
+        # MAX_STATES boundaries exist, regardless of the raw prefix length.
+        required = 0
+        for boundary in sorted(demand, reverse=True):
+            required += demand[boundary]
+            require(required <= sequence - boundary,
+                    "L3 inventory changes exceed the shared intervening message count")
 
 
 def read_summary(path):
