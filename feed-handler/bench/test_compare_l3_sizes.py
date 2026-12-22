@@ -291,6 +291,31 @@ class SourceFrameSpacing(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "inventory change"):
                             _export(data, inventory)
 
+    def test_witnessed_execution_cannot_supply_a_missing_add(self):
+        import json
+
+        from compare_l3 import read_summary
+        from identified_history import _export
+
+        summary, inventory = self.deep_export()
+        state, = summary["states"]
+        # Four live orders need all four frames to be adds. A and C
+        # have the same encoded length but only A can grow inventory.
+        summary.update(scanned_messages=4)
+        state["source"].update(sequence=4, frame_offset=114, frame_end_offset=152)
+        summary.update(input_bytes=152, consumed_prefix_bytes=152)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "summary.json"
+            path.write_text(json.dumps(summary))
+            self.assertEqual(read_summary(path), summary)
+            self.assertEqual(_export(path.read_bytes(), inventory)["coverage"]["states"], 1)
+            state["source"]["type"] = "C"
+            path.write_text(json.dumps(summary))
+            with self.assertRaisesRegex(ValueError, "inventory change"):
+                read_summary(path)
+            with self.assertRaisesRegex(ValueError, "inventory change"):
+                _export(path.read_bytes(), inventory)
+
     def test_retained_export_checks_space_for_frames_in_the_prefix(self):
         import json
 
@@ -336,21 +361,32 @@ class SharedInventoryBudget(unittest.TestCase):
         from compare_l3 import validate_inventory_changes
 
         def state(symbol, sequence, orders):
-            return dict(symbol=symbol, source=dict(sequence=sequence), exported_orders=orders)
+            return dict(symbol=symbol, source=dict(sequence=sequence, type="D" if sequence > 10 else "A"),
+                        exported_orders=orders)
 
-        # A needs both messages after 10. B cannot also grow after 11
+        # A needs both messages after 10. B cannot also shrink after 11
         # unless a third message is available. Earlier spare frames do not help.
-        prefix = [state("A", 10, 2), state("B", 11, 0), state("A", 12, 0)]
+        prefix = [state("A", 10, 2), state("B", 11, 1), state("A", 12, 0)]
         with self.assertRaisesRegex(ValueError, "inventory change"):
-            validate_inventory_changes(prefix + [state("B", 12, 1)])
-        validate_inventory_changes(prefix + [state("B", 13, 1)])
-        validate_inventory_changes(prefix + [state("B", 12, 0)])
+            validate_inventory_changes(prefix + [state("B", 12, 0)])
+        validate_inventory_changes(prefix + [state("B", 13, 0)])
+        validate_inventory_changes(prefix + [state("B", 12, 1)])
+
+    def test_a_replacement_cannot_remove_an_order(self):
+        from compare_l3 import validate_inventory_changes
+
+        states = [dict(symbol="A", source=dict(sequence=1, type="A"), exported_orders=1),
+                  dict(symbol="A", source=dict(sequence=2, type="U"), exported_orders=0)]
+        with self.assertRaisesRegex(ValueError, "inventory change"):
+            validate_inventory_changes(states)
+        states[1]["source"]["type"] = "X"
+        validate_inventory_changes(states)
 
     def test_initial_exports_share_the_prefix_even_at_distinct_sequences(self):
         from compare_l3 import validate_inventory_changes
 
-        states = [dict(symbol="A", source=dict(sequence=2), exported_orders=2),
-                  dict(symbol="B", source=dict(sequence=3), exported_orders=2)]
+        states = [dict(symbol="A", source=dict(sequence=2, type="A"), exported_orders=2),
+                  dict(symbol="B", source=dict(sequence=3, type="F"), exported_orders=2)]
         with self.assertRaisesRegex(ValueError, "inventory change"):
             validate_inventory_changes(states)
         states[1]["source"]["sequence"] = 4

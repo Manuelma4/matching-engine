@@ -106,22 +106,39 @@ def validate_inventory_changes(states):
     """Check that complete symbol inventories fit a shared stream of messages."""
     previous = {}
     demand = {}
+    # Count each witnessed frame once, even when it has several symbol
+    # snapshots. Unobserved frames can satisfy either direction, never both.
+    witnessed = {0: (0, 0, 0)}
+    adds = removals = other = 0
     for state in states:
         symbol = state["symbol"]
         sequence, count = state["source"]["sequence"], state["exported_orders"]
+        if sequence not in witnessed:
+            kind = state["source"]["type"]
+            if kind in ("A", "F"):
+                adds += 1
+            elif kind in ("E", "C", "X", "D"):
+                removals += 1
+            else:
+                other += 1
+            witnessed[sequence] = adds, removals, other
         start, prior_count = previous.get(symbol, (0, 0))
         previous[symbol] = sequence, count
-        # A net change needs at least this many distinct adds or removals
-        # after start. Replacements leave the number of orders unchanged.
-        demand[start] = demand.get(start, 0) + abs(count - prior_count)
-        # States arrive in sequence order. For each possible left boundary,
-        # count only changes wholly inside (boundary, sequence]. At most
-        # MAX_STATES boundaries exist, regardless of the raw prefix length.
-        required = 0
+        growth, shrink = demand.get(start, (0, 0))
+        demand[start] = growth + max(count - prior_count, 0), shrink + max(prior_count - count, 0)
+
+        # Only changes wholly inside (boundary, sequence] compete here.
+        # Replacements preserve order count. At most MAX_STATES boundaries exist.
+        growth = shrink = 0
         for boundary in sorted(demand, reverse=True):
-            required += demand[boundary]
-            require(required <= sequence - boundary,
+            growth += demand[boundary][0]
+            shrink += demand[boundary][1]
+            old_adds, old_removals, old_other = witnessed[boundary]
+            available = sequence - boundary - (other - old_other)
+            require(growth <= available - (removals - old_removals) and
+                    shrink <= available - (adds - old_adds) and growth + shrink <= available,
                     "L3 inventory changes exceed the shared intervening message count")
+
 
 
 def read_summary(path):
