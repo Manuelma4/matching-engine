@@ -381,7 +381,7 @@ class SharedInventoryBudget(unittest.TestCase):
 
         def state(symbol, sequence, orders):
             return dict(symbol=symbol, source=dict(sequence=sequence, type="D" if sequence > 10 else "A"),
-                        exported_orders=orders)
+                        exported_orders=orders, bid=dict(orders=orders), ask=dict(orders=0))
 
         # A needs both messages after 10. B cannot also shrink after 11
         # unless a third message is available. Earlier spare frames do not help.
@@ -394,8 +394,10 @@ class SharedInventoryBudget(unittest.TestCase):
     def test_a_replacement_cannot_remove_an_order(self):
         from compare_l3 import validate_inventory_changes
 
-        states = [dict(symbol="A", source=dict(sequence=1, type="A"), exported_orders=1),
-                  dict(symbol="A", source=dict(sequence=2, type="U"), exported_orders=0)]
+        states = [dict(symbol="A", source=dict(sequence=1, type="A"), exported_orders=1,
+                       bid=dict(orders=1), ask=dict(orders=0)),
+                  dict(symbol="A", source=dict(sequence=2, type="U"), exported_orders=0,
+                       bid=dict(orders=0), ask=dict(orders=0))]
         with self.assertRaisesRegex(ValueError, "inventory change"):
             validate_inventory_changes(states)
         states[1]["source"]["type"] = "X"
@@ -404,9 +406,28 @@ class SharedInventoryBudget(unittest.TestCase):
     def test_initial_exports_share_the_prefix_even_at_distinct_sequences(self):
         from compare_l3 import validate_inventory_changes
 
-        states = [dict(symbol="A", source=dict(sequence=2, type="A"), exported_orders=2),
-                  dict(symbol="B", source=dict(sequence=3, type="F"), exported_orders=2)]
+        states = [dict(symbol="A", source=dict(sequence=2, type="A"), exported_orders=2,
+                       bid=dict(orders=2), ask=dict(orders=0)),
+                  dict(symbol="B", source=dict(sequence=3, type="F"), exported_orders=2,
+                       bid=dict(orders=2), ask=dict(orders=0))]
         with self.assertRaisesRegex(ValueError, "inventory change"):
             validate_inventory_changes(states)
         states[1]["source"]["sequence"] = 4
         validate_inventory_changes(states)
+
+    def test_flat_total_can_still_require_a_removal_and_an_add(self):
+        from compare_l3 import validate_inventory_changes
+
+        for bid, ask in ((1, 0), (0, 1)):
+            with self.subTest(bid=bid):
+                first = dict(symbol="A", source=dict(sequence=1, type="A"), exported_orders=1,
+                             bid=dict(orders=bid), ask=dict(orders=ask))
+                switched = dict(symbol="A", source=dict(sequence=2, type="U"), exported_orders=1,
+                                bid=dict(orders=ask), ask=dict(orders=bid))
+                for kind in ("U", "D", "A"):
+                    switched["source"]["type"] = kind
+                    with self.assertRaisesRegex(ValueError, "inventory change"):
+                        validate_inventory_changes([first, switched])
+                # The missing second frame could have removed the old order.
+                switched["source"]["sequence"] = 3
+                validate_inventory_changes([first, switched])

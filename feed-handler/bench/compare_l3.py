@@ -112,7 +112,7 @@ def validate_inventory_changes(states):
     adds = removals = other = 0
     for state in states:
         symbol = state["symbol"]
-        sequence, count = state["source"]["sequence"], state["exported_orders"]
+        sequence = state["source"]["sequence"]
         if sequence not in witnessed:
             kind = state["source"]["type"]
             if kind in ("A", "F"):
@@ -122,10 +122,15 @@ def validate_inventory_changes(states):
             else:
                 other += 1
             witnessed[sequence] = adds, removals, other
-        start, prior_count = previous.get(symbol, (0, 0))
-        previous[symbol] = sequence, count
-        growth, shrink = demand.get(start, (0, 0))
-        demand[start] = growth + max(count - prior_count, 0), shrink + max(prior_count - count, 0)
+        # A replacement preserves the side. A shift between sides consumes
+        # both a removal and an add, even when the total stays constant.
+        for side in ("bid", "ask"):
+            key = symbol, side
+            count = state[side]["orders"]
+            start, prior_count = previous.get(key, (0, 0))
+            previous[key] = sequence, count
+            growth, shrink = demand.get(start, (0, 0))
+            demand[start] = growth + max(count - prior_count, 0), shrink + max(prior_count - count, 0)
 
         # Only changes wholly inside (boundary, sequence] compete here.
         # Replacements preserve order count. At most MAX_STATES boundaries exist.
