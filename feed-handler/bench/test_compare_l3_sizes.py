@@ -333,6 +333,25 @@ class SourceFrameSpacing(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source frame spacing"):
             _export(json.dumps(summary).encode(), inventory)
 
+    def test_price_levels_must_fit_between_best_price_and_side_limit(self):
+        import json
+
+        from compare_l3 import I32, read_summary
+
+        for side, valid, invalid in (("bid", 2, 1), ("ask", I32 - 1, I32)):
+            with self.subTest(side=side), tempfile.TemporaryDirectory() as directory:
+                summary, _ = self.deep_export()
+                state, = summary["states"]
+                state[side].update(best_price4=valid, orders=2, levels=2, shares=2)
+                state["exported_orders"] = state["bid"]["orders"] + state["ask"]["orders"]
+                path = Path(directory) / "summary.json"
+                path.write_text(json.dumps(summary))
+                self.assertEqual(read_summary(path), summary)
+                state[side]["best_price4"] = invalid
+                path.write_text(json.dumps(summary))
+                with self.assertRaisesRegex(ValueError, "price levels"):
+                    read_summary(path)
+
     def test_summary_share_capacity_is_checked_before_parsing_order_rows(self):
         import json
 

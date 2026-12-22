@@ -205,6 +205,10 @@ def read_summary(path):
             else:
                 require(1 <= counts["levels"] <= counts["orders"] <= counts["shares"] and
                         uint(counts["best_price4"], 1, I32), "populated side has invalid totals/best price")
+                # Bids descend to one tick and asks ascend to I32, inclusive.
+                best = counts["best_price4"]
+                capacity = best if side == "bid" else I32 - best + 1
+                require(counts["levels"] <= capacity, "price levels exceed the available price range")
                 # The aggregate is wider than the uint32 quantity of each order.
                 require(counts["shares"] <= counts["orders"] * U32,
                         "side shares exceed the capacity of the declared orders")
