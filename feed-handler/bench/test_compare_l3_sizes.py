@@ -291,6 +291,41 @@ class SourceFrameSpacing(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "inventory change"):
                             _export(data, inventory)
 
+    def test_adjacent_frames_limit_which_sides_can_change_without_order_loss(self):
+        import json
+
+        from compare_l3 import LENGTHS, read_summary
+        from identified_history import _export
+
+        for kind, sides, valid in (("P", (), True), ("P", ("bid",), False),
+                                   ("E", ("bid",), True), ("E", ("bid", "ask"), False)):
+            with self.subTest(kind=kind, sides=sides), tempfile.TemporaryDirectory() as directory:
+                summary, inventory = self.deep_export()
+                first, = summary["states"]
+                end = 288 + 2 + LENGTHS[kind]
+                source = dict(sequence=9, frame_offset=288, frame_end_offset=end,
+                              timestamp_ns=11, type=kind, body_bytes=LENGTHS[kind])
+                second = dict(first, state_id=2, source=source)
+                rows = inventory.splitlines(keepends=True)[1:]
+                for side, index in (("bid", 0), ("ask", 3)):
+                    if side in sides:
+                        second[side] = dict(first[side], shares=first[side]["shares"] - 1)
+                        rows[index] = rows[index].replace(b",10\n", b",9\n")
+                inventory += b"".join(b"2," + row[2:] for row in rows)
+                summary.update(scanned_messages=9, input_bytes=end, consumed_prefix_bytes=end,
+                               states=[first, second])
+                data = json.dumps(summary).encode()
+                path = Path(directory) / "summary.json"
+                path.write_bytes(data)
+                if valid:
+                    self.assertEqual(read_summary(path), summary)
+                    self.assertEqual(_export(data, inventory)["summary"], summary)
+                else:
+                    with self.assertRaisesRegex(ValueError, "inventory change"):
+                        read_summary(path)
+                    with self.assertRaisesRegex(ValueError, "inventory change"):
+                        _export(data, inventory)
+
     def test_witnessed_execution_cannot_supply_a_missing_add(self):
         import json
 

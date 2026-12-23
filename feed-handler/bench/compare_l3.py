@@ -115,6 +115,7 @@ def validate_inventory_changes(states):
         sequence = state["source"]["sequence"]
         if sequence not in witnessed:
             kind = state["source"]["type"]
+            changed_sides = 0
             if kind in ("A", "F"):
                 adds += 1
             elif kind in ("E", "C", "X", "D"):
@@ -127,8 +128,14 @@ def validate_inventory_changes(states):
         for side in ("bid", "ask"):
             key = symbol, side
             count = state[side]["orders"]
-            start, prior_count = previous.get(key, (0, 0))
-            previous[key] = sequence, count
+            start, prior_side = previous.get(key, (0, None))
+            previous[key] = sequence, state[side]
+            prior_count = prior_side["orders"] if prior_side is not None else 0
+            # A partial fill can change shares without changing the order count.
+            if prior_side is not None and sequence == start + 1 and prior_side != state[side]:
+                changed_sides += 1
+                require(kind in ("A", "F", "E", "C", "X", "D", "U") and changed_sides == 1,
+                        "L3 inventory changes exceed one displayed order event")
             growth, shrink = demand.get(start, (0, 0))
             demand[start] = growth + max(count - prior_count, 0), shrink + max(prior_count - count, 0)
 
