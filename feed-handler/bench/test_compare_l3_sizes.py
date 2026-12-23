@@ -332,6 +332,33 @@ class SourceFrameSpacing(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "inventory change"):
                         _export(data, inventory)
 
+    def test_adjacent_adds_and_removals_move_one_order_quantity(self):
+        from compare_l3 import U32, validate_inventory_changes
+
+        def state(sequence, kind, orders, shares):
+            return dict(symbol="TEST", source=dict(sequence=sequence, type=kind),
+                        bid=dict(orders=orders, levels=1, shares=shares, best_price4=100),
+                        ask=dict(orders=0))
+
+        for kind in "AFECXD":
+            direction = 1 if kind in "AF" else -1
+            first = state(8, "A", 3, U32 + 10)
+            for size in (-1, 0, 1, U32, U32 + 1):
+                with self.subTest(kind=kind, size=size):
+                    second = state(9, kind, 3 + direction, U32 + 10 + direction * size)
+                    if 1 <= size <= U32:
+                        validate_inventory_changes([first, second])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "inventory change"):
+                            validate_inventory_changes([first, second])
+            if kind in "ECX":
+                # A partially filled order must have at least one share left.
+                validate_inventory_changes([first, state(9, kind, 3, 11)])
+                with self.assertRaisesRegex(ValueError, "inventory change"):
+                    validate_inventory_changes([first, state(9, kind, 3, 10)])
+            # An intervening replacement can also change the remaining volume.
+            validate_inventory_changes([first, state(10, kind, 3 + direction, U32 + 10)])
+
     def test_partial_fill_cannot_also_remove_an_unobserved_order(self):
         from compare_l3 import validate_inventory_changes
 
@@ -438,7 +465,7 @@ class SharedInventoryBudget(unittest.TestCase):
 
         def state(symbol, sequence, orders):
             return dict(symbol=symbol, source=dict(sequence=sequence, type="D" if sequence > 10 else "A"),
-                        exported_orders=orders, bid=dict(orders=orders), ask=dict(orders=0))
+                        exported_orders=orders, bid=dict(orders=orders, shares=orders), ask=dict(orders=0))
 
         # A needs both messages after 10. B cannot also shrink after 11
         # unless a third message is available. Earlier spare frames do not help.
@@ -452,9 +479,9 @@ class SharedInventoryBudget(unittest.TestCase):
         from compare_l3 import validate_inventory_changes
 
         states = [dict(symbol="A", source=dict(sequence=1, type="A"), exported_orders=1,
-                       bid=dict(orders=1), ask=dict(orders=0)),
+                       bid=dict(orders=1, shares=1), ask=dict(orders=0)),
                   dict(symbol="A", source=dict(sequence=2, type="U"), exported_orders=0,
-                       bid=dict(orders=0), ask=dict(orders=0))]
+                       bid=dict(orders=0, shares=0), ask=dict(orders=0))]
         with self.assertRaisesRegex(ValueError, "inventory change"):
             validate_inventory_changes(states)
         states[1]["source"]["type"] = "X"
@@ -478,9 +505,9 @@ class SharedInventoryBudget(unittest.TestCase):
         for bid, ask in ((1, 0), (0, 1)):
             with self.subTest(bid=bid):
                 first = dict(symbol="A", source=dict(sequence=1, type="A"), exported_orders=1,
-                             bid=dict(orders=bid), ask=dict(orders=ask))
+                             bid=dict(orders=bid, shares=bid), ask=dict(orders=ask, shares=ask))
                 switched = dict(symbol="A", source=dict(sequence=2, type="U"), exported_orders=1,
-                                bid=dict(orders=ask), ask=dict(orders=bid))
+                                bid=dict(orders=ask, shares=ask), ask=dict(orders=bid, shares=bid))
                 for kind in ("U", "D", "A"):
                     switched["source"]["type"] = kind
                     with self.assertRaisesRegex(ValueError, "inventory change"):

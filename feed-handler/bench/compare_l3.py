@@ -136,9 +136,14 @@ def validate_inventory_changes(states):
                 changed_sides += 1
                 require(kind in ("A", "F", "E", "C", "X", "D", "U") and changed_sides == 1,
                         "L3 inventory changes exceed one displayed order event")
-                if count == prior_count and kind != "U":
-                    current = state[side]
-                    require(kind in ("E", "C", "X") and current["shares"] < prior_side["shares"]
+                current = state[side]
+                delta = current["shares"] - prior_side["shares"]
+                if count != prior_count:
+                    quantity = delta if count > prior_count else -delta
+                    require(1 <= quantity <= U32,
+                            "L3 inventory change must add or remove one order quantity")
+                elif kind != "U":
+                    require(kind in ("E", "C", "X") and 0 < -delta < U32
                             and current["levels"] == prior_side["levels"]
                             and current["best_price4"] == prior_side["best_price4"],
                             "L3 inventory change is not a partial execution or cancellation")
