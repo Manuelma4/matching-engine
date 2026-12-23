@@ -297,9 +297,13 @@ class SourceFrameSpacing(unittest.TestCase):
         from compare_l3 import LENGTHS, read_summary
         from identified_history import _export
 
-        for kind, sides, valid in (("P", (), True), ("P", ("bid",), False),
-                                   ("E", ("bid",), True), ("E", ("bid", "ask"), False)):
-            with self.subTest(kind=kind, sides=sides), tempfile.TemporaryDirectory() as directory:
+        for kind, sides, delta, valid in (
+            ("P", (), 0, True), ("P", ("bid",), -1, False), ("E", ("bid",), -1, True),
+            ("E", ("bid", "ask"), -1, False), ("E", ("bid",), 1, False),
+            ("C", ("ask",), 1, False), ("X", ("bid",), 1, False),
+            ("U", ("ask",), 1, True), ("A", ("bid",), 1, False), ("D", ("ask",), -1, False),
+        ):
+            with self.subTest(kind=kind, sides=sides, delta=delta), tempfile.TemporaryDirectory() as directory:
                 summary, inventory = self.deep_export()
                 first, = summary["states"]
                 end = 288 + 2 + LENGTHS[kind]
@@ -309,8 +313,10 @@ class SourceFrameSpacing(unittest.TestCase):
                 rows = inventory.splitlines(keepends=True)[1:]
                 for side, index in (("bid", 0), ("ask", 3)):
                     if side in sides:
-                        second[side] = dict(first[side], shares=first[side]["shares"] - 1)
-                        rows[index] = rows[index].replace(b",10\n", b",9\n")
+                        second[side] = dict(first[side], shares=first[side]["shares"] + delta)
+                        rows[index] = rows[index].replace(b",10\n", f",{10 + delta}\n".encode())
+                if kind == "U":
+                    rows[3] = rows[3].replace(b",4,11", b",5,11")
                 inventory += b"".join(b"2," + row[2:] for row in rows)
                 summary.update(scanned_messages=9, input_bytes=end, consumed_prefix_bytes=end,
                                states=[first, second])
@@ -325,6 +331,22 @@ class SourceFrameSpacing(unittest.TestCase):
                         read_summary(path)
                     with self.assertRaisesRegex(ValueError, "inventory change"):
                         _export(data, inventory)
+
+    def test_partial_fill_cannot_also_remove_an_unobserved_order(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(symbol, sequence, kind, shares):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type=kind),
+                        bid=dict(orders=int(shares > 0), shares=shares, levels=int(shares > 0),
+                                 best_price4=100 if shares else None), ask=dict(orders=0))
+
+        last = [state("A", 9, "E", 9), state("B", 9, "E", 0)]
+        for pair in (last, last[::-1]):
+            # Only a delete at 8 leaves the execution at 9 free to reduce A.
+            before = state("B", 7, "A", 10)
+            validate_inventory_changes([before, state("A", 8, "D", 10), *pair])
+            with self.assertRaisesRegex(ValueError, "inventory change"):
+                validate_inventory_changes([before, state("A", 8, "P", 10), *pair])
 
     def test_witnessed_execution_cannot_supply_a_missing_add(self):
         import json

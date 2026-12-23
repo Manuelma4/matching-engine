@@ -136,6 +136,17 @@ def validate_inventory_changes(states):
                 changed_sides += 1
                 require(kind in ("A", "F", "E", "C", "X", "D", "U") and changed_sides == 1,
                         "L3 inventory changes exceed one displayed order event")
+                if count == prior_count and kind != "U":
+                    current = state[side]
+                    require(kind in ("E", "C", "X") and current["shares"] < prior_side["shares"]
+                            and current["levels"] == prior_side["levels"]
+                            and current["best_price4"] == prior_side["best_price4"],
+                            "L3 inventory change is not a partial execution or cancellation")
+                    # This frame cannot also remove an order from a symbol
+                    # that was not sampled at the preceding sequence.
+                    removals -= 1
+                    other += 1
+                    witnessed[sequence] = adds, removals, other
             growth, shrink = demand.get(start, (0, 0))
             demand[start] = growth + max(count - prior_count, 0), shrink + max(prior_count - count, 0)
 
