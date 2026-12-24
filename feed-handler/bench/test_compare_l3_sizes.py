@@ -396,6 +396,25 @@ class SourceFrameSpacing(unittest.TestCase):
                 validate_inventory_changes([state(8, "U", 2), state(9, kind, levels, move)])
             validate_inventory_changes([state(8, "U", 1), state(10, "U", 3)])
 
+    def test_moving_a_single_level_requires_replacing_every_order(self):
+        from compare_l3 import validate_inventory_changes
+
+        for side in ("bid", "ask"):
+            def state(seq, price, orders=3, shares=30):
+                result = dict(symbol="TEST", source=dict(sequence=seq, type="U"),
+                              bid=dict(orders=0), ask=dict(orders=0))
+                result[side] = dict(orders=orders, levels=1, shares=shares, best_price4=price)
+                return result
+
+            for price in (99, 101):
+                for seq in (9, 10):
+                    with self.subTest(side=side, price=price, seq=seq):
+                        with self.assertRaisesRegex(ValueError, "single level"):
+                            validate_inventory_changes([state(8, 100), state(seq, price)])
+                validate_inventory_changes([state(8, 100), state(11, price)])
+                validate_inventory_changes([state(8, 100, 1), state(9, price, 1)])
+            validate_inventory_changes([state(8, 100), state(9, 100, shares=29)])
+
     def test_partial_fill_cannot_also_remove_an_unobserved_order(self):
         from compare_l3 import validate_inventory_changes
 
@@ -502,7 +521,9 @@ class SharedInventoryBudget(unittest.TestCase):
 
         def state(symbol, sequence, orders):
             return dict(symbol=symbol, source=dict(sequence=sequence, type="D" if sequence > 10 else "A"),
-                        exported_orders=orders, bid=dict(orders=orders, shares=orders), ask=dict(orders=0))
+                        exported_orders=orders, ask=dict(orders=0),
+                        bid=dict(orders=orders, shares=orders, levels=int(bool(orders)),
+                                 best_price4=100 if orders else None))
 
         # A needs both messages after 10. B cannot also shrink after 11
         # unless a third message is available. Earlier spare frames do not help.

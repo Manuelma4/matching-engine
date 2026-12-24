@@ -131,6 +131,12 @@ def validate_inventory_changes(states):
             start, prior_side = previous.get(key, (0, None))
             previous[key] = sequence, state[side]
             prior_count = prior_side["orders"] if prior_side is not None else 0
+            if (prior_count and count and prior_side["levels"] == state[side]["levels"] == 1
+                    and prior_side["best_price4"] != state[side]["best_price4"]):
+                # No old order can survive at the new price. Even a U message
+                # retires at most one old order and introduces one new order.
+                require(sequence - start >= max(prior_count, count),
+                        "L3 inventory change moves a single level in too few frames")
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:
                 changed_sides += 1
