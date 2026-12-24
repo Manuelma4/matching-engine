@@ -137,6 +137,17 @@ def validate_inventory_changes(states):
                 require(kind in ("A", "F", "E", "C", "X", "D", "U") and changed_sides == 1,
                         "L3 inventory changes exceed one displayed order event")
                 current = state[side]
+                if count and prior_count:
+                    # Adding a price preserves all old levels. Removing one
+                    # preserves all remaining levels. A replacement can do both.
+                    levels = current["levels"] - prior_side["levels"]
+                    require(abs(levels) <= 1 and (count - prior_count) * levels >= 0,
+                            "L3 inventory change has impossible price level counts")
+                    move = current["best_price4"] - prior_side["best_price4"]
+                    improvement = move if side == "bid" else -move
+                    require(levels * improvement >= 0 and
+                            (levels != 0 or move == 0 or kind == "U"),
+                            "L3 inventory change has an impossible best price")
                 delta = current["shares"] - prior_side["shares"]
                 if count != prior_count:
                     quantity = delta if count > prior_count else -delta

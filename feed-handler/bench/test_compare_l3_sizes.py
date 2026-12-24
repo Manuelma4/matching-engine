@@ -374,6 +374,28 @@ class SourceFrameSpacing(unittest.TestCase):
             # Two replacements can exceed the single-frame limit.
             validate_inventory_changes([state(8, 0), state(10, sign * U32)])
 
+    def test_adjacent_frames_can_create_or_drop_only_one_price_level(self):
+        from compare_l3 import validate_inventory_changes
+
+        for side, sign in (("bid", 1), ("ask", -1)):
+            def state(seq, kind, levels, move=0):
+                orders = 3 + (kind == "A") - (kind == "D")
+                result = dict(symbol="TEST", source=dict(sequence=seq, type=kind),
+                              bid=dict(orders=0), ask=dict(orders=0))
+                result[side] = dict(orders=orders, levels=levels, shares=10 * orders, best_price4=100 + sign * move)
+                return result
+
+            for kind, before, after, move in (
+                ("U", 1, 3, 0), ("U", 3, 1, 0), ("U", 1, 2, -1), ("U", 2, 1, 1),
+                ("A", 2, 1, 0), ("A", 2, 2, 1), ("D", 1, 2, 0), ("D", 2, 2, -1),
+            ):
+                with self.subTest(side=side, kind=kind, before=before, after=after, move=move):
+                    with self.assertRaisesRegex(ValueError, "inventory change"):
+                        validate_inventory_changes([state(8, "U", before), state(9, kind, after, move)])
+            for kind, levels, move in (("A", 3, 1), ("D", 1, -1), ("U", 2, -1), ("U", 3, 0)):
+                validate_inventory_changes([state(8, "U", 2), state(9, kind, levels, move)])
+            validate_inventory_changes([state(8, "U", 1), state(10, "U", 3)])
+
     def test_partial_fill_cannot_also_remove_an_unobserved_order(self):
         from compare_l3 import validate_inventory_changes
 
