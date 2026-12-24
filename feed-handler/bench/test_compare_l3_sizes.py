@@ -359,6 +359,21 @@ class SourceFrameSpacing(unittest.TestCase):
             # An intervening replacement can also change the remaining volume.
             validate_inventory_changes([first, state(10, kind, 3 + direction, U32 + 10)])
 
+    def test_adjacent_replacement_exchanges_two_positive_order_sizes(self):
+        from compare_l3 import U32, validate_inventory_changes
+
+        def state(sequence, delta):
+            return dict(symbol="TEST", source=dict(sequence=sequence, type="U"),
+                        bid=dict(orders=3, shares=U32 + 10 + delta, levels=1, best_price4=100),
+                        ask=dict(orders=0))
+
+        for sign in (-1, 1):
+            validate_inventory_changes([state(8, 0), state(9, sign * (U32 - 1))])
+            with self.assertRaisesRegex(ValueError, "inventory change"):
+                validate_inventory_changes([state(8, 0), state(9, sign * U32)])
+            # Two replacements can exceed the single-frame limit.
+            validate_inventory_changes([state(8, 0), state(10, sign * U32)])
+
     def test_partial_fill_cannot_also_remove_an_unobserved_order(self):
         from compare_l3 import validate_inventory_changes
 

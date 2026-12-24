@@ -142,7 +142,10 @@ def validate_inventory_changes(states):
                     quantity = delta if count > prior_count else -delta
                     require(1 <= quantity <= U32,
                             "L3 inventory change must add or remove one order quantity")
-                elif kind != "U":
+                elif kind == "U":
+                    # Both the old and new quantities are in [1, U32].
+                    require(abs(delta) < U32, "L3 inventory change exceeds one replacement")
+                else:
                     require(kind in ("E", "C", "X") and 0 < -delta < U32
                             and current["levels"] == prior_side["levels"]
                             and current["best_price4"] == prior_side["best_price4"],
