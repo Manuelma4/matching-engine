@@ -374,6 +374,28 @@ class SourceFrameSpacing(unittest.TestCase):
             # Two replacements can exceed the single-frame limit.
             validate_inventory_changes([state(8, 0), state(10, sign * U32)])
 
+    def test_quantity_changes_fit_the_intervening_frames(self):
+        from compare_l3 import U32, validate_inventory_changes
+
+        def state(sequence, kind, extra, count=3):
+            return dict(symbol="TEST", source=dict(sequence=sequence, type=kind),
+                        bid=dict(orders=count, shares=count + extra, levels=1, best_price4=100),
+                        ask=dict(orders=0))
+
+        step = U32 - 1
+        for kind, count in (("U", 3), ("A", 4), ("F", 4)):
+            validate_inventory_changes([state(8, "U", 0), state(10, kind, 2 * step, count)])
+            with self.assertRaisesRegex(ValueError, "quantity"):
+                validate_inventory_changes([state(8, "U", 0), state(10, kind, 2 * step + 1, count)])
+        for kind, count in (("U", 3), ("D", 2), ("X", 3)):
+            validate_inventory_changes([state(8, "U", 2 * step), state(10, kind, 0, count)])
+            with self.assertRaisesRegex(ValueError, "quantity"):
+                validate_inventory_changes([state(8, "U", 2 * step + 1), state(10, kind, 0, count)])
+        # Only the omitted frame can affect displayed shares before a trade print.
+        validate_inventory_changes([state(8, "U", 0), state(10, "P", step)])
+        with self.assertRaisesRegex(ValueError, "quantity"):
+            validate_inventory_changes([state(8, "U", 0), state(10, "P", step + 1)])
+
     def test_adjacent_frames_can_create_or_drop_only_one_price_level(self):
         from compare_l3 import validate_inventory_changes
 

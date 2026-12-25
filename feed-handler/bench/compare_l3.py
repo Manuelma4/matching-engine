@@ -110,12 +110,15 @@ def validate_inventory_changes(states):
     # snapshots. A frame can grow or shrink the net order count, never both.
     witnessed = {0: (0, 0, 0, 0)}
     adds = removals = other = replacements = 0
+    no_increase = no_decrease = 0
     for state in states:
         symbol = state["symbol"]
         sequence = state["source"]["sequence"]
         if sequence not in witnessed:
             kind = state["source"]["type"]
             changed_sides = 0
+            no_increase += kind not in ("A", "F", "U")
+            no_decrease += kind not in ("E", "C", "X", "D", "U")
             if kind in ("A", "F"):
                 adds += 1
             elif kind in ("E", "C", "X", "D"):
@@ -129,8 +132,8 @@ def validate_inventory_changes(states):
         for side in ("bid", "ask"):
             key = symbol, side
             count = state[side]["orders"]
-            start, prior_side = previous.get(key, (0, None))
-            previous[key] = sequence, state[side]
+            start, prior_side, old_up, old_down = previous.get(key, (0, None, 0, 0))
+            previous[key] = sequence, state[side], no_increase, no_decrease
             prior_count = prior_side["orders"] if prior_side is not None else 0
             current = state[side]
             moved = 0
@@ -148,6 +151,14 @@ def validate_inventory_changes(states):
                     require(prior_count <= slots - (adds - old_adds)
                             and count <= slots - (removals - old_removals),
                             "L3 inventory change moves a single level in too few frames")
+            if prior_side is not None and sequence > start + 1:
+                # Discount one mandatory share per order. An add, removal,
+                # partial fill or replacement changes the rest by at most U32-1.
+                delta = (current.get("shares", 0) - count) - (prior_side.get("shares", 0) - prior_count)
+                up = sequence - start - (no_increase - old_up)
+                down = sequence - start - (no_decrease - old_down)
+                require(-down * (U32 - 1) <= delta <= up * (U32 - 1),
+                        "L3 inventory quantity exceeds the intervening frame capacity")
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:
                 changed_sides += 1
