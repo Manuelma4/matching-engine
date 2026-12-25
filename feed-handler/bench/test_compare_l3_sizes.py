@@ -437,6 +437,24 @@ class SourceFrameSpacing(unittest.TestCase):
             # A better bid or lower ask can appear without moving the old level.
             validate_inventory_changes([state(8, "U", 1, 100), state(9, "U", 2, 100 + sign)])
 
+    def test_disjoint_moves_share_replacement_frames(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(seq, offset, symbol="TEST", both=True):
+            def side(price):
+                return dict(orders=2, levels=1, shares=20, best_price4=price)
+            return dict(symbol=symbol, source=dict(sequence=seq, type="U"),
+                        bid=side(100 - offset), ask=side(110 + offset) if both else dict(orders=0))
+
+        for symbols in (["TEST"], ["TEST", "OTHER"]):
+            def sample(seq, offset):
+                return [state(seq, offset, symbol, len(symbols) == 1) for symbol in symbols]
+
+            for end in (10, 11):
+                with self.assertRaisesRegex(ValueError, "shared"):
+                    validate_inventory_changes(sample(8, 0) + sample(end, 1))
+            validate_inventory_changes(sample(8, 0) + sample(12, 1))
+
     def test_partial_fill_cannot_also_remove_an_unobserved_order(self):
         from compare_l3 import validate_inventory_changes
 

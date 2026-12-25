@@ -133,6 +133,7 @@ def validate_inventory_changes(states):
             previous[key] = sequence, state[side]
             prior_count = prior_side["orders"] if prior_side is not None else 0
             current = state[side]
+            moved = 0
             if prior_count and count:
                 move = current["best_price4"] - prior_side["best_price4"]
                 improvement = move if side == "bid" else -move
@@ -140,6 +141,7 @@ def validate_inventory_changes(states):
                 # single level consists entirely of orders at a new price.
                 if ((prior_side["levels"] == 1 and improvement < 0)
                         or (current["levels"] == 1 and improvement > 0)):
+                    moved = min(prior_count, count)
                     old_adds, old_removals, old_other, old_replacements = witnessed[start]
                     # Unknown frames and replacements can each do both jobs.
                     slots = sequence - start - (other - old_other) + (replacements - old_replacements)
@@ -178,20 +180,29 @@ def validate_inventory_changes(states):
                     removals -= 1
                     other += 1
                     witnessed[sequence] = adds, removals, other, replacements
-            growth, shrink = demand.get(start, (0, 0))
-            demand[start] = growth + max(count - prior_count, 0), shrink + max(prior_count - count, 0)
+            growth, shrink, moves = demand.get(start, (0, 0, 0))
+            demand[start] = (growth + max(count - prior_count, 0),
+                             shrink + max(prior_count - count, 0), moves + moved)
 
         # Only changes wholly inside (boundary, sequence] compete here.
         # Replacements preserve order count. At most MAX_STATES boundaries exist.
-        growth = shrink = 0
+        growth = shrink = moves = 0
         for boundary in sorted(demand, reverse=True):
             growth += demand[boundary][0]
             shrink += demand[boundary][1]
-            old_adds, old_removals, old_other, _ = witnessed[boundary]
+            moves += demand[boundary][2]
+            old_adds, old_removals, old_other, old_replacements = witnessed[boundary]
             available = sequence - boundary - (other - old_other)
             require(growth <= available - (removals - old_removals) and
                     shrink <= available - (adds - old_adds) and growth + shrink <= available,
                     "L3 inventory changes exceed the shared intervening message count")
+            # A U can retire and add one order on one side of one symbol.
+            # Only replacements and unobserved frames can perform both jobs.
+            slots = available + replacements - old_replacements
+            require(growth + shrink + moves <= slots and
+                    growth + moves <= slots - (removals - old_removals) and
+                    shrink + moves <= slots - (adds - old_adds),
+                    "L3 price moves exceed the shared intervening message count")
 
 
 
