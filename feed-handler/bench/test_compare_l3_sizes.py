@@ -415,6 +415,28 @@ class SourceFrameSpacing(unittest.TestCase):
                 validate_inventory_changes([state(8, 100, 1), state(9, price, 1)])
             validate_inventory_changes([state(8, 100), state(9, 100, shares=29)])
 
+    def test_disjoint_prices_need_frames_that_can_retire_and_add_orders(self):
+        from compare_l3 import validate_inventory_changes
+
+        for side, sign in (("bid", 1), ("ask", -1)):
+            def state(seq, kind, levels, price):
+                result = dict(symbol="TEST", source=dict(sequence=seq, type=kind),
+                              bid=dict(orders=0), ask=dict(orders=0))
+                result[side] = dict(orders=3, levels=levels, shares=30, best_price4=price)
+                return result
+
+            for old, new, move in ((1, 1, 1), (1, 2, -1), (2, 1, 1)):
+                start = state(8, "U", old, 100)
+                price = 100 + sign * move
+                for kind in ("P", "A", "D"):
+                    with self.subTest(side=side, old=old, new=new, kind=kind):
+                        with self.assertRaisesRegex(ValueError, "single level"):
+                            validate_inventory_changes([start, state(11, kind, new, price)])
+                        validate_inventory_changes([start, state(12, kind, new, price)])
+                validate_inventory_changes([start, state(11, "U", new, price)])
+            # A better bid or lower ask can appear without moving the old level.
+            validate_inventory_changes([state(8, "U", 1, 100), state(9, "U", 2, 100 + sign)])
+
     def test_partial_fill_cannot_also_remove_an_unobserved_order(self):
         from compare_l3 import validate_inventory_changes
 

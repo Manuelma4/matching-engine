@@ -107,9 +107,9 @@ def validate_inventory_changes(states):
     previous = {}
     demand = {}
     # Count each witnessed frame once, even when it has several symbol
-    # snapshots. Unobserved frames can satisfy either direction, never both.
-    witnessed = {0: (0, 0, 0)}
-    adds = removals = other = 0
+    # snapshots. A frame can grow or shrink the net order count, never both.
+    witnessed = {0: (0, 0, 0, 0)}
+    adds = removals = other = replacements = 0
     for state in states:
         symbol = state["symbol"]
         sequence = state["source"]["sequence"]
@@ -122,7 +122,8 @@ def validate_inventory_changes(states):
                 removals += 1
             else:
                 other += 1
-            witnessed[sequence] = adds, removals, other
+                replacements += kind == "U"
+            witnessed[sequence] = adds, removals, other, replacements
         # A replacement preserves the side. A shift between sides consumes
         # both a removal and an add, even when the total stays constant.
         for side in ("bid", "ask"):
@@ -131,26 +132,31 @@ def validate_inventory_changes(states):
             start, prior_side = previous.get(key, (0, None))
             previous[key] = sequence, state[side]
             prior_count = prior_side["orders"] if prior_side is not None else 0
-            if (prior_count and count and prior_side["levels"] == state[side]["levels"] == 1
-                    and prior_side["best_price4"] != state[side]["best_price4"]):
-                # No old order can survive at the new price. Even a U message
-                # retires at most one old order and introduces one new order.
-                require(sequence - start >= max(prior_count, count),
-                        "L3 inventory change moves a single level in too few frames")
+            current = state[side]
+            if prior_count and count:
+                move = current["best_price4"] - prior_side["best_price4"]
+                improvement = move if side == "bid" else -move
+                # A worse quote loses the entire old single level. A better
+                # single level consists entirely of orders at a new price.
+                if ((prior_side["levels"] == 1 and improvement < 0)
+                        or (current["levels"] == 1 and improvement > 0)):
+                    old_adds, old_removals, old_other, old_replacements = witnessed[start]
+                    # Unknown frames and replacements can each do both jobs.
+                    slots = sequence - start - (other - old_other) + (replacements - old_replacements)
+                    require(prior_count <= slots - (adds - old_adds)
+                            and count <= slots - (removals - old_removals),
+                            "L3 inventory change moves a single level in too few frames")
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:
                 changed_sides += 1
                 require(kind in ("A", "F", "E", "C", "X", "D", "U") and changed_sides == 1,
                         "L3 inventory changes exceed one displayed order event")
-                current = state[side]
                 if count and prior_count:
                     # Adding a price preserves all old levels. Removing one
                     # preserves all remaining levels. A replacement can do both.
                     levels = current["levels"] - prior_side["levels"]
                     require(abs(levels) <= 1 and (count - prior_count) * levels >= 0,
                             "L3 inventory change has impossible price level counts")
-                    move = current["best_price4"] - prior_side["best_price4"]
-                    improvement = move if side == "bid" else -move
                     require(levels * improvement >= 0 and
                             (levels != 0 or move == 0 or kind == "U"),
                             "L3 inventory change has an impossible best price")
@@ -171,7 +177,7 @@ def validate_inventory_changes(states):
                     # that was not sampled at the preceding sequence.
                     removals -= 1
                     other += 1
-                    witnessed[sequence] = adds, removals, other
+                    witnessed[sequence] = adds, removals, other, replacements
             growth, shrink = demand.get(start, (0, 0))
             demand[start] = growth + max(count - prior_count, 0), shrink + max(prior_count - count, 0)
 
@@ -181,7 +187,7 @@ def validate_inventory_changes(states):
         for boundary in sorted(demand, reverse=True):
             growth += demand[boundary][0]
             shrink += demand[boundary][1]
-            old_adds, old_removals, old_other = witnessed[boundary]
+            old_adds, old_removals, old_other, _ = witnessed[boundary]
             available = sequence - boundary - (other - old_other)
             require(growth <= available - (removals - old_removals) and
                     shrink <= available - (adds - old_adds) and growth + shrink <= available,
