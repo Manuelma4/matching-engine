@@ -647,6 +647,27 @@ class SharedInventoryBudget(unittest.TestCase):
         states[1]["source"]["type"] = "X"
         validate_inventory_changes(states)
 
+    def test_first_sighting_cannot_reuse_frames_that_changed_another_symbol(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(symbol, sequence, orders, shares):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type="A"),
+                        bid=dict(orders=orders, levels=1, shares=shares, best_price4=100),
+                        ask=dict(orders=0, shares=0))
+
+        # A needs one add and a later replacement. B needs two adds even
+        # though the first sample of B comes at the end of the gap.
+        first = state("A", 1, 1, 1)
+        for last in (3, 4):
+            a = state("A", last, 1, 2)
+            b = state("B", last, 2, 2)
+            for pair in ([a, b], [b, a]):
+                if last == 3:
+                    with self.assertRaisesRegex(ValueError, "frame"):
+                        validate_inventory_changes([first, *pair])
+                else:
+                    validate_inventory_changes([first, *pair])
+
     def test_initial_exports_share_the_prefix_even_at_distinct_sequences(self):
         from compare_l3 import validate_inventory_changes
 

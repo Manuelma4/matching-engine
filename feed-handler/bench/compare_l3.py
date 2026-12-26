@@ -156,7 +156,13 @@ def validate_inventory_changes(states):
                     require(prior_count <= slots - (adds - old_adds)
                             and count <= slots - (removals - old_removals),
                             "L3 inventory change moves a single level in too few frames")
-            if prior_side is not None and "shares" in current and "shares" in prior_side:
+            if prior_side is None:
+                # The first snapshot also consumes frames. Every live order
+                # needed an add before or at this observation, even if other
+                # symbols were already being sampled.
+                up, down, total = frame_demand.get(0, (0, 0, 0))
+                frame_demand[0] = (up + count, down, total + count)
+            elif "shares" in current and "shares" in prior_side:
                 # Discount one mandatory share per order. Round each side's
                 # change up separately since a frame acts on just one order.
                 delta = (current["shares"] - count) - (prior_side["shares"] - prior_count)
