@@ -112,7 +112,7 @@ def validate_inventory_changes(states):
     adds = removals = other = replacements = 0
     no_increase = no_decrease = no_change = 0
     excluded = {0: (0, 0, 0)}
-    quantity_demand = {}
+    frame_demand = {}
     for state in states:
         symbol = state["symbol"]
         sequence = state["source"]["sequence"]
@@ -140,8 +140,9 @@ def validate_inventory_changes(states):
             previous[key] = sequence, state[side]
             prior_count = prior_side["orders"] if prior_side is not None else 0
             current = state[side]
-            moved = 0
+            moved = levels = 0
             if prior_count and count:
+                levels = current["levels"] - prior_side["levels"]
                 move = current["best_price4"] - prior_side["best_price4"]
                 improvement = move if side == "bid" else -move
                 # A worse quote loses the entire old single level. A better
@@ -160,9 +161,15 @@ def validate_inventory_changes(states):
                 # change up separately since a frame acts on just one order.
                 delta = (current["shares"] - count) - (prior_side["shares"] - prior_count)
                 frames = (abs(delta) + U32 - 2) // (U32 - 1)
-                up, down = quantity_demand.get(start, (0, 0))
-                quantity_demand[start] = (up + (frames if delta > 0 else 0),
-                                          down + (frames if delta < 0 else 0))
+                # One event can change orders, shares and price levels together
+                # on this side, but cannot also update another side or symbol.
+                orders = count - prior_count
+                up, down, total = frame_demand.get(start, (0, 0, 0))
+                frame_demand[start] = (
+                    up + max(orders, levels, frames if delta > 0 else 0),
+                    down + max(-orders, -levels, frames if delta < 0 else 0),
+                    total + max(abs(orders) + moved, abs(levels), frames),
+                )
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:
                 changed_sides += 1
@@ -171,7 +178,6 @@ def validate_inventory_changes(states):
                 if count and prior_count:
                     # Adding a price preserves all old levels. Removing one
                     # preserves all remaining levels. A replacement can do both.
-                    levels = current["levels"] - prior_side["levels"]
                     require(abs(levels) <= 1 and (count - prior_count) * levels >= 0,
                             "L3 inventory change has impossible price level counts")
                     require(levels * improvement >= 0 and
@@ -219,15 +225,17 @@ def validate_inventory_changes(states):
                     shrink + moves <= slots - (adds - old_adds),
                     "L3 price moves exceed the shared intervening message count")
 
-        up = down = 0
-        for boundary in sorted(quantity_demand, reverse=True):
-            up += quantity_demand[boundary][0]
-            down += quantity_demand[boundary][1]
+        up = down = total = 0
+        for boundary in sorted(frame_demand, reverse=True):
+            grow, shrink, needed = frame_demand[boundary]
+            up += grow
+            down += shrink
+            total += needed
             old_up, old_down, old_both = excluded[boundary]
             gap = sequence - boundary
             require(up <= gap - (no_increase - old_up) and down <= gap - (no_decrease - old_down)
-                    and up + down <= gap - (no_change - old_both),
-                    "L3 inventory quantity exceeds the shared intervening frame capacity")
+                    and total <= gap - (no_change - old_both),
+                    "L3 inventory quantity or level changes exceed the shared frame capacity")
 
 
 

@@ -418,6 +418,24 @@ class SourceFrameSpacing(unittest.TestCase):
                     validate_inventory_changes(sample(12, lo) + sample(15, hi))
                 validate_inventory_changes(sample(12, lo) + sample(16, hi))
 
+    def test_gaps_share_frames_between_orders_quantities_and_price_levels(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(seq, kind, bids=4, levels=1, ask_shares=1):
+            return dict(symbol="TEST", source=dict(sequence=seq, type=kind),
+                        bid=dict(orders=bids, levels=levels, shares=bids, best_price4=100),
+                        ask=dict(orders=1, levels=1, shares=ask_shares, best_price4=110))
+
+        before = state(12, "A")
+        # Two bid adds cannot also replace the ask. Three bid replacements
+        # can split four orders across four prices, but a print cannot.
+        for after in (state(14, "A", bids=6, ask_shares=2), state(14, "U", levels=4),
+                      state(15, "P", levels=4), state(15, "U", levels=4, ask_shares=2)):
+            with self.subTest(after=after), self.assertRaisesRegex(ValueError, "frame"):
+                validate_inventory_changes([before, after])
+            later = dict(after["source"], sequence=after["source"]["sequence"] + 1)
+            validate_inventory_changes([before, dict(after, source=later)])
+
     def test_adjacent_frames_can_create_or_drop_only_one_price_level(self):
         from compare_l3 import validate_inventory_changes
 
