@@ -110,7 +110,9 @@ def validate_inventory_changes(states):
     # snapshots. A frame can grow or shrink the net order count, never both.
     witnessed = {0: (0, 0, 0, 0)}
     adds = removals = other = replacements = 0
-    no_increase = no_decrease = 0
+    no_increase = no_decrease = no_change = 0
+    excluded = {0: (0, 0, 0)}
+    quantity_demand = {}
     for state in states:
         symbol = state["symbol"]
         sequence = state["source"]["sequence"]
@@ -119,6 +121,8 @@ def validate_inventory_changes(states):
             changed_sides = 0
             no_increase += kind not in ("A", "F", "U")
             no_decrease += kind not in ("E", "C", "X", "D", "U")
+            no_change += kind not in ("A", "F", "E", "C", "X", "D", "U")
+            excluded[sequence] = no_increase, no_decrease, no_change
             if kind in ("A", "F"):
                 adds += 1
             elif kind in ("E", "C", "X", "D"):
@@ -132,8 +136,8 @@ def validate_inventory_changes(states):
         for side in ("bid", "ask"):
             key = symbol, side
             count = state[side]["orders"]
-            start, prior_side, old_up, old_down = previous.get(key, (0, None, 0, 0))
-            previous[key] = sequence, state[side], no_increase, no_decrease
+            start, prior_side = previous.get(key, (0, None))
+            previous[key] = sequence, state[side]
             prior_count = prior_side["orders"] if prior_side is not None else 0
             current = state[side]
             moved = 0
@@ -151,14 +155,14 @@ def validate_inventory_changes(states):
                     require(prior_count <= slots - (adds - old_adds)
                             and count <= slots - (removals - old_removals),
                             "L3 inventory change moves a single level in too few frames")
-            if prior_side is not None and sequence > start + 1:
-                # Discount one mandatory share per order. An add, removal,
-                # partial fill or replacement changes the rest by at most U32-1.
-                delta = (current.get("shares", 0) - count) - (prior_side.get("shares", 0) - prior_count)
-                up = sequence - start - (no_increase - old_up)
-                down = sequence - start - (no_decrease - old_down)
-                require(-down * (U32 - 1) <= delta <= up * (U32 - 1),
-                        "L3 inventory quantity exceeds the intervening frame capacity")
+            if prior_side is not None and "shares" in current and "shares" in prior_side:
+                # Discount one mandatory share per order. Round each side's
+                # change up separately since a frame acts on just one order.
+                delta = (current["shares"] - count) - (prior_side["shares"] - prior_count)
+                frames = (abs(delta) + U32 - 2) // (U32 - 1)
+                up, down = quantity_demand.get(start, (0, 0))
+                quantity_demand[start] = (up + (frames if delta > 0 else 0),
+                                          down + (frames if delta < 0 else 0))
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:
                 changed_sides += 1
@@ -214,6 +218,16 @@ def validate_inventory_changes(states):
                     growth + moves <= slots - (removals - old_removals) and
                     shrink + moves <= slots - (adds - old_adds),
                     "L3 price moves exceed the shared intervening message count")
+
+        up = down = 0
+        for boundary in sorted(quantity_demand, reverse=True):
+            up += quantity_demand[boundary][0]
+            down += quantity_demand[boundary][1]
+            old_up, old_down, old_both = excluded[boundary]
+            gap = sequence - boundary
+            require(up <= gap - (no_increase - old_up) and down <= gap - (no_decrease - old_down)
+                    and up + down <= gap - (no_change - old_both),
+                    "L3 inventory quantity exceeds the shared intervening frame capacity")
 
 
 

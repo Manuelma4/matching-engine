@@ -396,6 +396,28 @@ class SourceFrameSpacing(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "quantity"):
             validate_inventory_changes([state(8, "U", 0), state(10, "P", step + 1)])
 
+    def test_quantity_changes_share_capacity_across_sides_and_symbols(self):
+        from compare_l3 import U32, validate_inventory_changes
+
+        def state(seq, symbol, bid, ask):
+            def side(price, extra):
+                return dict(orders=2, levels=1, shares=2 + extra, best_price4=price)
+            return dict(symbol=symbol, source=dict(sequence=seq, type="U"),
+                        bid=side(100, bid), ask=side(110, ask))
+
+        step = U32 - 1
+        for direction in (1, -1):
+            lo, hi = (0, 2 * step) if direction == 1 else (2 * step, 0)
+            for across_symbols in (False, True):
+                def sample(seq, extra):
+                    if across_symbols:
+                        return [state(seq, name, extra, 0) for name in ("TEST", "OTHER")]
+                    return [state(seq, "TEST", extra, extra)]
+
+                with self.assertRaisesRegex(ValueError, "quantity"):
+                    validate_inventory_changes(sample(12, lo) + sample(15, hi))
+                validate_inventory_changes(sample(12, lo) + sample(16, hi))
+
     def test_adjacent_frames_can_create_or_drop_only_one_price_level(self):
         from compare_l3 import validate_inventory_changes
 
