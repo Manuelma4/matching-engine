@@ -140,7 +140,7 @@ def validate_inventory_changes(states):
             previous[key] = sequence, state[side]
             prior_count = prior_side["orders"] if prior_side is not None else 0
             current = state[side]
-            moved = levels = move = 0
+            moved = levels = move = improvement = 0
             if prior_count and count:
                 levels = current["levels"] - prior_side["levels"]
                 move = current["best_price4"] - prior_side["best_price4"]
@@ -176,13 +176,15 @@ def validate_inventory_changes(states):
                 # One event can change orders, shares and price levels together
                 # on this side, but cannot also update another side or symbol.
                 orders = count - prior_count
+                # Improving the quote creates a level. Worsening it removes
+                # one. At flat depth we need both, possibly in a single U.
+                gained = max(int(improvement > 0), levels + int(improvement < 0))
+                lost = gained - levels
                 up, down, total = frame_demand.get(start, (0, 0, 0))
                 frame_demand[start] = (
-                    up + max(orders, levels, frames if delta > 0 else 0),
-                    down + max(-orders, -levels, frames if delta < 0 else 0),
-                    # A replacement can move the best quote without changing
-                    # depth, order count or total shares. It still uses a frame.
-                    total + max(abs(orders) + moved, abs(levels), frames, int(move != 0)),
+                    up + max(orders, gained, frames if delta > 0 else 0),
+                    down + max(-orders, lost, frames if delta < 0 else 0),
+                    total + max(abs(orders) + moved, gained, lost, frames),
                 )
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:

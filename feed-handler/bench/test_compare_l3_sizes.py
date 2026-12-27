@@ -733,3 +733,23 @@ class SharedInventoryBudget(unittest.TestCase):
                 validate_inventory_changes([first, last])
                 with self.assertRaisesRegex(ValueError, "price moves"):
                     validate_inventory_changes([first, trade, last])
+
+    def test_quote_changes_need_a_level_on_each_side_of_flat_depth(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(sequence, kind, orders, price, levels=2):
+            return dict(symbol="A", source=dict(sequence=sequence, type=kind),
+                        bid=dict(orders=orders, levels=levels, shares=orders, best_price4=price),
+                        ask=dict(orders=0, levels=0, shares=0, best_price4=None))
+
+        first = state(6, "A", 3, 100)
+        trade = state(7, "P", 3, 100)
+        trade["symbol"] = "B"
+        # An add can improve the bid by creating a level. A delete can
+        # worsen it by removing the best level. Neither can do both jobs.
+        for kind, orders, price, depth in (("A", 4, 101, 3), ("D", 2, 99, 1)):
+            validate_inventory_changes([first, trade, state(8, kind, orders, price, depth)])
+            last = state(8, kind, orders, price)
+            validate_inventory_changes([first, last])
+            with self.assertRaisesRegex(ValueError, "level"):
+                validate_inventory_changes([first, trade, last])
