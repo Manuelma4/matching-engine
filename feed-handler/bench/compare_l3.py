@@ -140,7 +140,7 @@ def validate_inventory_changes(states):
             previous[key] = sequence, state[side]
             prior_count = prior_side["orders"] if prior_side is not None else 0
             current = state[side]
-            moved = levels = 0
+            moved = levels = move = 0
             if prior_count and count:
                 levels = current["levels"] - prior_side["levels"]
                 move = current["best_price4"] - prior_side["best_price4"]
@@ -174,7 +174,9 @@ def validate_inventory_changes(states):
                 frame_demand[start] = (
                     up + max(orders, levels, frames if delta > 0 else 0),
                     down + max(-orders, -levels, frames if delta < 0 else 0),
-                    total + max(abs(orders) + moved, abs(levels), frames),
+                    # A replacement can move the best quote without changing
+                    # depth, order count or total shares. It still uses a frame.
+                    total + max(abs(orders) + moved, abs(levels), frames, int(move != 0)),
                 )
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:

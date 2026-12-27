@@ -696,3 +696,21 @@ class SharedInventoryBudget(unittest.TestCase):
                 # The missing second frame could have removed the old order.
                 switched["source"]["sequence"] = 3
                 validate_inventory_changes([first, switched])
+
+    def test_best_price_changes_compete_for_frames_even_at_constant_depth(self):
+        from compare_l3 import validate_inventory_changes
+
+        def quote(symbol, sequence, price, kind):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type=kind),
+                        bid=dict(orders=2, levels=2, shares=10, best_price4=price),
+                        ask=dict(orders=0, levels=0, shares=0, best_price4=None))
+
+        before = [quote(symbol, 6, 100, "A") for symbol in ("A", "B")]
+        after = [quote(symbol, 8, 101, "U") for symbol in ("A", "B")]
+        # Two unshared replacements can improve both bids. A trade print
+        # observed on C rules out using frame seven for either replacement.
+        validate_inventory_changes(before + after)
+        trade = quote("C", 7, 100, "P")
+        validate_inventory_changes(before + [trade, after[0]])
+        with self.assertRaisesRegex(ValueError, "frame"):
+            validate_inventory_changes(before + [trade] + after)
