@@ -714,3 +714,22 @@ class SharedInventoryBudget(unittest.TestCase):
         validate_inventory_changes(before + [trade, after[0]])
         with self.assertRaisesRegex(ValueError, "frame"):
             validate_inventory_changes(before + [trade] + after)
+
+    def test_constant_order_count_needs_a_replacement_or_two_frames_for_a_new_quote(self):
+        from compare_l3 import validate_inventory_changes
+
+        def quote(symbol, sequence, price, kind):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type=kind),
+                        bid=dict(orders=2, levels=2, shares=10, best_price4=price),
+                        ask=dict(orders=0, levels=0, shares=0, best_price4=None))
+
+        first = quote("A", 6, 100, "A")
+        trade = quote("C", 7, 100, "P")
+        for price in (99, 101):
+            validate_inventory_changes([first, trade, quote("A", 8, price, "U")])
+            for kind in ("A", "D"):
+                last = quote("A", 8, price, kind)
+                # With frame seven unknown, a delete and an add can do it.
+                validate_inventory_changes([first, last])
+                with self.assertRaisesRegex(ValueError, "price moves"):
+                    validate_inventory_changes([first, trade, last])

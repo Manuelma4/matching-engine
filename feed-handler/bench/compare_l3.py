@@ -156,6 +156,12 @@ def validate_inventory_changes(states):
                     require(prior_count <= slots - (adds - old_adds)
                             and count <= slots - (removals - old_removals),
                             "L3 inventory change moves a single level in too few frames")
+                elif ((improvement > 0 and count <= prior_count)
+                      or (improvement < 0 and count >= prior_count)):
+                    # An improved quote needs an incoming order and a worse
+                    # quote needs a departure. When the net change cannot
+                    # supply it, budget a replacement or a delete/add pair.
+                    moved = 1
             if prior_side is None:
                 # The first snapshot also consumes frames. Every live order
                 # needed an add before or at this observation, even if other
@@ -231,7 +237,7 @@ def validate_inventory_changes(states):
             require(growth + shrink + moves <= slots and
                     growth + moves <= slots - (removals - old_removals) and
                     shrink + moves <= slots - (adds - old_adds),
-                    "L3 price moves exceed the shared intervening message count")
+                    "L3 price moves exceed the shared intervening frame count")
 
         up = down = total = 0
         for boundary in sorted(frame_demand, reverse=True):
