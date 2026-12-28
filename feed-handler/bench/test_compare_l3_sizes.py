@@ -789,3 +789,26 @@ class SharedInventoryBudget(unittest.TestCase):
             validate_inventory_changes([before, trade, state("A", 9, end, 2)])
             with self.assertRaisesRegex(ValueError, "frame capacity"):
                 validate_inventory_changes([before, trade, after])
+
+    def test_share_growth_at_flat_order_count_needs_an_outgoing_order(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(side, sequence, kind, shares):
+            empty = dict(orders=0, levels=0, shares=0, best_price4=None)
+            row = dict(symbol="A", source=dict(sequence=sequence, type=kind), bid=empty, ask=empty)
+            row[side] = dict(orders=3, levels=2, shares=shares, best_price4=100)
+            return row
+
+        trade = state("bid", 7, "P", 10)
+        trade["symbol"] = "B"
+        for side in ("bid", "ask"):
+            first = state(side, 6, "A", 10)
+            # A partial execution needs no incoming order. A replacement
+            # can increase shares while retiring the old order in one frame.
+            validate_inventory_changes([first, trade, state(side, 8, "E", 9)])
+            validate_inventory_changes([first, trade, state(side, 8, "U", 11)])
+            for kind in ("A", "F"):
+                last = state(side, 8, kind, 11)
+                validate_inventory_changes([first, last])  # an unobserved delete at 7
+                with self.assertRaisesRegex(ValueError, "frame capacity"):
+                    validate_inventory_changes([first, trade, last])

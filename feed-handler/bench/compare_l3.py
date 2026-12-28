@@ -188,9 +188,13 @@ def validate_inventory_changes(states):
                 # one. Replacements can cover both a lost and a gained level.
                 level_frames = max(gained, lost, orders + lost, gained - orders)
                 up, down, total = frame_demand.get(start, (0, 0, 0))
+                # Every incoming order beyond net growth retires an old
+                # order, possibly in the same replacement frame. The reverse
+                # does not hold for share losses from partial executions.
+                incoming = max(orders, gained, frames if delta > 0 else 0)
                 frame_demand[start] = (
-                    up + max(orders, gained, frames if delta > 0 else 0),
-                    down + max(-orders, lost, frames if delta < 0 else 0),
+                    up + incoming,
+                    down + max(incoming - orders, lost, frames if delta < 0 else 0),
                     total + max(abs(orders) + max(moved, opposite), level_frames, frames),
                 )
             # A partial fill can change shares without changing the order count.
