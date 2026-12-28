@@ -176,6 +176,10 @@ def validate_inventory_changes(states):
                 # One event can change orders, shares and price levels together
                 # on this side, but cannot also update another side or symbol.
                 orders = count - prior_count
+                # Each net add can only increase surplus shares. Each net
+                # removal can only decrease them. Reserve separate frames
+                # for surplus moving against the order count.
+                opposite = frames if orders * delta < 0 else 0
                 # Improving the quote creates a level. Worsening it removes
                 # one. At flat depth we need both, possibly in a single U.
                 gained = max(int(improvement > 0), levels + int(improvement < 0))
@@ -184,7 +188,7 @@ def validate_inventory_changes(states):
                 frame_demand[start] = (
                     up + max(orders, gained, frames if delta > 0 else 0),
                     down + max(-orders, lost, frames if delta < 0 else 0),
-                    total + max(abs(orders) + moved, gained, lost, frames),
+                    total + max(abs(orders) + max(moved, opposite), gained, lost, frames),
                 )
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:

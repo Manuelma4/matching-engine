@@ -753,3 +753,21 @@ class SharedInventoryBudget(unittest.TestCase):
             validate_inventory_changes([first, last])
             with self.assertRaisesRegex(ValueError, "level"):
                 validate_inventory_changes([first, trade, last])
+
+    def test_net_orders_cannot_also_consume_opposite_share_changes(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(symbol, sequence, orders, shares):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type="P"),
+                        bid=dict(orders=orders, levels=2, shares=shares, best_price4=100),
+                        ask=dict(orders=0, levels=0, shares=0, best_price4=None))
+
+        first = state("A", 6, 3, 10)
+        trade = state("B", 7, 2, 2)
+        for orders, shares in ((4, 9), (2, 11)):
+            last = state("A", 9, orders, shares)
+            # A replacement followed by an add or delete fits two gaps.
+            validate_inventory_changes([first, last])
+            validate_inventory_changes([first, trade, state("A", 9, orders, 10 + orders - 3)])
+            with self.assertRaisesRegex(ValueError, "frame capacity"):
+                validate_inventory_changes([first, trade, last])
