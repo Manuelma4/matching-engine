@@ -184,11 +184,14 @@ def validate_inventory_changes(states):
                 # one. At flat depth we need both, possibly in a single U.
                 gained = max(int(improvement > 0), levels + int(improvement < 0))
                 lost = gained - levels
+                # A net add cannot drop a level, nor a net removal create
+                # one. Replacements can cover both a lost and a gained level.
+                level_frames = max(gained, lost, orders + lost, gained - orders)
                 up, down, total = frame_demand.get(start, (0, 0, 0))
                 frame_demand[start] = (
                     up + max(orders, gained, frames if delta > 0 else 0),
                     down + max(-orders, lost, frames if delta < 0 else 0),
-                    total + max(abs(orders) + max(moved, opposite), gained, lost, frames),
+                    total + max(abs(orders) + max(moved, opposite), level_frames, frames),
                 )
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:

@@ -771,3 +771,21 @@ class SharedInventoryBudget(unittest.TestCase):
             validate_inventory_changes([first, trade, state("A", 9, orders, 10 + orders - 3)])
             with self.assertRaisesRegex(ValueError, "frame capacity"):
                 validate_inventory_changes([first, trade, last])
+
+    def test_net_adds_cannot_remove_levels_and_deletes_cannot_create_them(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(symbol, sequence, orders, levels):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type="P"),
+                        bid=dict(orders=orders, levels=levels, shares=orders, best_price4=100),
+                        ask=dict(orders=0, levels=0, shares=0, best_price4=None))
+
+        trade = state("B", 7, 1, 1)
+        for start, end in ((3, 4), (4, 3)):
+            before = state("A", 6, start, 2)
+            after = state("A", 9, end, 2 + start - end)
+            # A replacement can merge or split a level before the net change.
+            validate_inventory_changes([before, after])
+            validate_inventory_changes([before, trade, state("A", 9, end, 2)])
+            with self.assertRaisesRegex(ValueError, "frame capacity"):
+                validate_inventory_changes([before, trade, after])
