@@ -110,8 +110,8 @@ def validate_inventory_changes(states):
     # snapshots. A frame can grow or shrink the net order count, never both.
     witnessed = {0: (0, 0, 0, 0)}
     adds = removals = other = replacements = 0
-    no_increase = no_decrease = no_change = 0
-    excluded = {0: (0, 0, 0)}
+    no_increase = no_decrease = no_change = deletes = 0
+    excluded = {0: (0, 0, 0, 0)}
     frame_demand = {}
     for state in states:
         symbol = state["symbol"]
@@ -122,7 +122,8 @@ def validate_inventory_changes(states):
             no_increase += kind not in ("A", "F", "U")
             no_decrease += kind not in ("E", "C", "X", "D", "U")
             no_change += kind not in ("A", "F", "E", "C", "X", "D", "U")
-            excluded[sequence] = no_increase, no_decrease, no_change
+            deletes += kind == "D"
+            excluded[sequence] = no_increase, no_decrease, no_change, deletes
             if kind in ("A", "F"):
                 adds += 1
             elif kind in ("E", "C", "X", "D"):
@@ -166,8 +167,8 @@ def validate_inventory_changes(states):
                 # The first snapshot also consumes frames. Every live order
                 # needed an add before or at this observation, even if other
                 # symbols were already being sampled.
-                up, down, total = frame_demand.get(0, (0, 0, 0))
-                frame_demand[0] = (up + count, down, total + count)
+                up, down, total, nondelete = frame_demand.get(0, (0, 0, 0, 0))
+                frame_demand[0] = (up + count, down, total + count, nondelete + count)
             elif "shares" in current and "shares" in prior_side:
                 # Discount one mandatory share per order. Round each side's
                 # change up separately since a frame acts on just one order.
@@ -187,7 +188,7 @@ def validate_inventory_changes(states):
                 # A net add cannot drop a level, nor a net removal create
                 # one. Replacements can cover both a lost and a gained level.
                 level_frames = max(gained, lost, orders + lost, gained - orders)
-                up, down, total = frame_demand.get(start, (0, 0, 0))
+                up, down, total, nondelete = frame_demand.get(start, (0, 0, 0, 0))
                 # Every incoming order beyond net growth retires an old
                 # order, possibly in the same replacement frame. The reverse
                 # does not hold for share losses from partial executions.
@@ -196,6 +197,10 @@ def validate_inventory_changes(states):
                     up + incoming,
                     down + max(incoming - orders, lost, frames if delta < 0 else 0),
                     total + max(abs(orders) + max(moved, opposite), level_frames, frames),
+                    # A D removes a whole order. Surplus losses beyond net
+                    # departures need partial fills, replacements or offsetting
+                    # adds, each consuming a frame other than D.
+                    nondelete + max(incoming, orders + frames if delta < 0 else 0),
                 )
             # A partial fill can change shares without changing the order count.
             if prior_side is not None and sequence == start + 1 and prior_side != state[side]:
@@ -252,16 +257,18 @@ def validate_inventory_changes(states):
                     shrink + moves <= slots - (adds - old_adds),
                     "L3 price moves exceed the shared intervening frame count")
 
-        up = down = total = 0
+        up = down = total = nondelete = 0
         for boundary in sorted(frame_demand, reverse=True):
-            grow, shrink, needed = frame_demand[boundary]
+            grow, shrink, needed, other_needed = frame_demand[boundary]
             up += grow
             down += shrink
             total += needed
-            old_up, old_down, old_both = excluded[boundary]
+            nondelete += other_needed
+            old_up, old_down, old_both, old_deletes = excluded[boundary]
             gap = sequence - boundary
             require(up <= gap - (no_increase - old_up) and down <= gap - (no_decrease - old_down)
-                    and total <= gap - (no_change - old_both),
+                    and total <= gap - (no_change - old_both)
+                    and nondelete <= gap - (no_change - old_both) - (deletes - old_deletes),
                     "L3 inventory quantity or level changes exceed the shared frame capacity")
 
 
