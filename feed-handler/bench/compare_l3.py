@@ -193,7 +193,9 @@ def validate_inventory_changes(states):
                 # order, possibly in the same replacement frame. The reverse
                 # does not hold for share losses from partial executions.
                 # Losing a level retires at least one order, even at a flat best price.
-                incoming = max(orders + lost, gained, frames if delta > 0 else 0)
+                # Each bid or ask forced to move also needs an incoming slot
+                # beyond net growth, even if all orders share one new price.
+                incoming = max(max(orders, 0) + moved, orders + lost, gained, frames if delta > 0 else 0)
                 frame_demand[start] = (
                     up + incoming,
                     down + max(incoming - orders, lost, frames if delta < 0 else 0),

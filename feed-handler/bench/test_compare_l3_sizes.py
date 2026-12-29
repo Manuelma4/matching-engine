@@ -847,3 +847,20 @@ class SharedInventoryBudget(unittest.TestCase):
             validate_inventory_changes([first, last])  # an unseen add at 100 could offset the removal
             with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "frame capacity"):
                 validate_inventory_changes([first, trade, last])
+
+    def test_whole_quote_move_and_level_loss_compete_for_incoming_frames(self):
+        from compare_l3 import validate_inventory_changes
+
+        def bid(symbol, sequence, kind, price, levels):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type=kind),
+                        bid=dict(orders=2, levels=levels, shares=2, best_price4=price),
+                        ask=dict(orders=0, levels=0, shares=0, best_price4=None))
+
+        before = [bid("A", 6, "A", 100, 1), bid("B", 7, "P", 100, 2)]
+        # Moving both A bids to 101 consumes frames 8 and 9. B can
+        # consolidate its two levels with a replacement, not a lone delete.
+        moved = bid("A", 9, "U", 101, 1)
+        validate_inventory_changes(before + [moved, bid("B", 10, "U", 100, 1)])
+        validate_inventory_changes(before + [moved, bid("B", 11, "D", 100, 1)])
+        with self.assertRaisesRegex(ValueError, "frame capacity"):
+            validate_inventory_changes(before + [moved, bid("B", 10, "D", 100, 1)])
