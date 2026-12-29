@@ -829,3 +829,21 @@ class SharedInventoryBudget(unittest.TestCase):
         validate_inventory_changes([first, last])  # an add could precede the delete
         with self.assertRaisesRegex(ValueError, "frame capacity"):
             validate_inventory_changes([first, trade, last])
+
+    def test_lost_level_needs_an_incoming_order_to_keep_order_count(self):
+        from compare_l3 import validate_inventory_changes
+
+        def state(symbol, sequence, kind, levels, shares):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type=kind),
+                        bid=dict(orders=3, levels=levels, shares=shares, best_price4=100),
+                        ask=dict(orders=0, levels=0, shares=0, best_price4=None))
+
+        first = state("A", 6, "A", 2, 10)
+        trade = state("B", 7, "P", 2, 10)
+        # A replacement can move the sole bid at 99 to 100 and reduce its size.
+        validate_inventory_changes([first, trade, state("A", 8, "U", 1, 9)])
+        for kind in ("X", "C", "E"):
+            last = state("A", 8, kind, 1, 9)
+            validate_inventory_changes([first, last])  # an unseen add at 100 could offset the removal
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "frame capacity"):
+                validate_inventory_changes([first, trade, last])

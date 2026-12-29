@@ -192,7 +192,8 @@ def validate_inventory_changes(states):
                 # Every incoming order beyond net growth retires an old
                 # order, possibly in the same replacement frame. The reverse
                 # does not hold for share losses from partial executions.
-                incoming = max(orders, gained, frames if delta > 0 else 0)
+                # Losing a level retires at least one order, even at a flat best price.
+                incoming = max(orders + lost, gained, frames if delta > 0 else 0)
                 frame_demand[start] = (
                     up + incoming,
                     down + max(incoming - orders, lost, frames if delta < 0 else 0),
