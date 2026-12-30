@@ -412,6 +412,8 @@ def read_orders(path, summary):
             previous = row
     coverage = {"states": len(summary["states"]), "order_rows": len(rows), "empty_sides": 0,
                 "empty_books": 0, "both_sided_states": 0, "deep_multiorder_states": 0, "levels": 0, "shares": 0}
+    last_book = {}
+    offset = 0
     for state in summary["states"]:
         sides = []
         for name, code in (("bid", "B"), ("ask", "S")):
@@ -421,6 +423,19 @@ def read_orders(path, summary):
             coverage["levels"] += actual["levels"]
             coverage["shares"] += actual["shares"]
             sides.append(actual)
+        # A non-book message cannot change individual references or FIFO
+        # priority, even when both side totals still reconcile.
+        source = state["source"]
+        prior = last_book.get(state["symbol"])
+        size = state["exported_orders"]
+        if prior and source["sequence"] == prior[0] + 1 and source["type"] not in ("A", "F", "E", "C", "X", "D", "U"):
+            _, start, old_size = prior
+            require(size == old_size and all(
+                rows[start + i][key] == rows[offset + i][key]
+                for i in range(size) for key in ORDER_HEADER[1:]
+            ), "non-book message changed displayed orders")
+        last_book[state["symbol"]] = (source["sequence"], offset, size)
+        offset += size
         both = all(side["orders"] > 0 for side in sides)
         coverage["both_sided_states"] += int(both)
         coverage["empty_books"] += int(all(side["orders"] == 0 for side in sides))

@@ -255,6 +255,32 @@ class SourceFrameSpacing(unittest.TestCase):
         }
         return summary, inventory
 
+    def test_adjacent_trade_cannot_reorder_displayed_fifo(self):
+        import json
+
+        from compare_l3 import LENGTHS
+
+        summary, inventory = self.deep_export()
+        first, = summary["states"]
+        rows = inventory.splitlines(keepends=True)[1:]
+        following = b"".join(b"2" + row[1:] for row in rows)
+        swapped = following.replace(b",1,1,10", b",1,2,10").replace(b",2,2,10", b",2,1,10")
+        replaced = swapped.replace(b",2,1,10", b",2,5,10")
+        with tempfile.TemporaryDirectory() as directory:
+            orders, manifest = Path(directory) / "orders.csv", Path(directory) / "summary.json"
+            for kind, after in (("U", replaced), ("P", following)):
+                end = 288 + 2 + LENGTHS[kind]
+                source = dict(sequence=9, frame_offset=288, frame_end_offset=end,
+                              timestamp_ns=11, type=kind, body_bytes=LENGTHS[kind])
+                summary.update(scanned_messages=9, input_bytes=end, consumed_prefix_bytes=end,
+                               states=[first, dict(first, state_id=2, source=source)])
+                manifest.write_text(json.dumps(summary))
+                orders.write_bytes(inventory + after)
+                read_export(orders, manifest)
+            orders.write_bytes(inventory + swapped)
+            with self.assertRaisesRegex(ValueError, "displayed orders"):
+                read_export(orders, manifest)
+
     def test_inventory_changes_fit_between_requested_frames(self):
         import json
 
