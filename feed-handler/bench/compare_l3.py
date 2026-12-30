@@ -360,8 +360,38 @@ def read_summary(path):
     return summary
 
 
+def fits_replacement(rows, before, after, size):
+    """One U unlinks a single order and appends its replacement on the same side."""
+    def unchanged(i, j):
+        # Surviving orders can be renumbered when the old order leaves.
+        return all(rows[before + i][key] == rows[after + j][key]
+                   for key in ("reference", "side", "price4", "shares"))
+
+    first = 0
+    while first < size and unchanged(first, first):
+        first += 1
+    if first == size:
+        return True  # The message may concern a different symbol.
+    last = size - 1
+    while last > first and unchanged(last, last):
+        last -= 1
+
+    def valid_move(old, new):
+        replacement = rows[after + new]
+        if rows[before + old]["side"] != replacement["side"]:
+            return False
+        if new + 1 < size and rows[after + new + 1]["fifo_rank"] != 1:
+            return False
+        return all(unchanged(i + (old == first), i + (new == first))
+                   for i in range(first, last))
+
+    # Unique references put the removal and insertion at opposite ends
+    # of the differing span, even when the replacement keeps its reference.
+    return valid_move(first, last) or valid_move(last, first)
+
+
 def validate_displayed_orders(states, rows):
-    """Compare complete books across every uninterrupted run of non-book frames."""
+    """Check complete books across non-book runs and adjacent replacements."""
     last_book = {}
     offset = last_sequence = epoch = 0
     for state in states:
@@ -376,12 +406,16 @@ def validate_displayed_orders(states, rows):
         prior = last_book.get(state["symbol"])
         size = state["exported_orders"]
         if prior and prior[0] == epoch:
-            _, start, old_size = prior
+            _, start, old_size, _ = prior
             require(size == old_size and all(
                 rows[start + i][key] == rows[offset + i][key]
                 for i in range(size) for key in ORDER_HEADER[1:]
             ), "non-book message changed displayed orders")
-        last_book[state["symbol"]] = (epoch, offset, size)
+        elif prior and source["type"] == "U" and prior[3] + 1 == sequence:
+            _, start, old_size, _ = prior
+            require(size == old_size and fits_replacement(rows, start, offset, size),
+                    "displayed orders cannot result from a single replacement")
+        last_book[state["symbol"]] = (epoch, offset, size, sequence)
         offset += size
 
 

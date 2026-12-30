@@ -316,6 +316,48 @@ class SourceFrameSpacing(unittest.TestCase):
                         with self.subTest(reader="blob"), self.assertRaisesRegex(ValueError, "displayed orders"):
                             _export(manifest.read_bytes(), orders.read_bytes())
 
+    def test_replacement_joins_the_tail_and_preserves_survivors(self):
+        import json
+
+        from compare_l3 import LENGTHS
+        from identified_history import _export
+
+        summary, inventory = self.deep_export()
+        first, = summary["states"]
+        end = 288 + 2 + LENGTHS["U"]
+        source = dict(sequence=9, frame_offset=288, frame_end_offset=end,
+                      timestamp_ns=11, type="U", body_bytes=LENGTHS["U"])
+        summary.update(scanned_messages=9, input_bytes=end, consumed_prefix_bytes=end,
+                       states=[first, dict(first, state_id=2, source=source)])
+        with tempfile.TemporaryDirectory() as directory:
+            orders, manifest = Path(directory) / "orders.csv", Path(directory) / "summary.json"
+            manifest.write_text(json.dumps(summary))
+            for refs, valid in (((1, 2), True), ((2, 1), True), ((2, 5), True), ((1, 5), True),
+                                ((5, 2), False), ((5, 6), False), ((5, 1), False)):
+                rows = [f"2,B,10000,{rank},{ref},10" for rank, ref in enumerate(refs, 1)]
+                rows.extend(["2,B,9950,1,3,10", "2,S,10100,1,4,10"])
+                orders.write_bytes(inventory + ("\n".join(rows) + "\n").encode())
+                with self.subTest(refs=refs):
+                    if valid:
+                        read_export(orders, manifest)
+                        _export(manifest.read_bytes(), orders.read_bytes())
+                    else:
+                        with self.assertRaisesRegex(ValueError, "replacement"):
+                            read_export(orders, manifest)
+                        with self.assertRaisesRegex(ValueError, "replacement"):
+                            _export(manifest.read_bytes(), orders.read_bytes())
+
+            # Move either way between existing prices. Only ranks shift for survivors.
+            for bids in ([(10000, 1, 2), (9950, 1, 3), (9950, 2, 5)],
+                         [(10000, 1, 1), (10000, 2, 2), (10000, 3, 5)]):
+                levels = len({price for price, _, _ in bids})
+                summary["states"][1]["bid"] = dict(first["bid"], levels=levels)
+                manifest.write_text(json.dumps(summary))
+                rows = [f"2,B,{price},{rank},{ref},10" for price, rank, ref in bids]
+                orders.write_bytes(inventory + ("\n".join(rows) + "\n2,S,10100,1,4,10\n").encode())
+                read_export(orders, manifest)
+                _export(manifest.read_bytes(), orders.read_bytes())
+
     def test_inventory_changes_fit_between_requested_frames(self):
         import json
 
