@@ -360,6 +360,31 @@ def read_summary(path):
     return summary
 
 
+def validate_displayed_orders(states, rows):
+    """Compare complete books across every uninterrupted run of non-book frames."""
+    last_book = {}
+    offset = last_sequence = epoch = 0
+    for state in states:
+        source = state["source"]
+        sequence = source["sequence"]
+        # One frame may be sampled for several symbols. A missing frame
+        # could have changed the book, even if the next observed trade cannot.
+        if sequence != last_sequence:
+            if sequence != last_sequence + 1 or source["type"] in ("A", "F", "E", "C", "X", "D", "U"):
+                epoch += 1
+            last_sequence = sequence
+        prior = last_book.get(state["symbol"])
+        size = state["exported_orders"]
+        if prior and prior[0] == epoch:
+            _, start, old_size = prior
+            require(size == old_size and all(
+                rows[start + i][key] == rows[offset + i][key]
+                for i in range(size) for key in ORDER_HEADER[1:]
+            ), "non-book message changed displayed orders")
+        last_book[state["symbol"]] = (epoch, offset, size)
+        offset += size
+
+
 def read_orders(path, summary):
     require(stat_identity(path)[2] <= MAX_CSV_BYTES, "order export exceeds the bounded CSV size")
     rows, counts = [], {}
@@ -412,8 +437,6 @@ def read_orders(path, summary):
             previous = row
     coverage = {"states": len(summary["states"]), "order_rows": len(rows), "empty_sides": 0,
                 "empty_books": 0, "both_sided_states": 0, "deep_multiorder_states": 0, "levels": 0, "shares": 0}
-    last_book = {}
-    offset = 0
     for state in summary["states"]:
         sides = []
         for name, code in (("bid", "B"), ("ask", "S")):
@@ -423,25 +446,13 @@ def read_orders(path, summary):
             coverage["levels"] += actual["levels"]
             coverage["shares"] += actual["shares"]
             sides.append(actual)
-        # A non-book message cannot change individual references or FIFO
-        # priority, even when both side totals still reconcile.
-        source = state["source"]
-        prior = last_book.get(state["symbol"])
-        size = state["exported_orders"]
-        if prior and source["sequence"] == prior[0] + 1 and source["type"] not in ("A", "F", "E", "C", "X", "D", "U"):
-            _, start, old_size = prior
-            require(size == old_size and all(
-                rows[start + i][key] == rows[offset + i][key]
-                for i in range(size) for key in ORDER_HEADER[1:]
-            ), "non-book message changed displayed orders")
-        last_book[state["symbol"]] = (source["sequence"], offset, size)
-        offset += size
         both = all(side["orders"] > 0 for side in sides)
         coverage["both_sided_states"] += int(both)
         coverage["empty_books"] += int(all(side["orders"] == 0 for side in sides))
         coverage["deep_multiorder_states"] += int(both and any(side["levels"] > 1 for side in sides) and
                                                     any(side["multiorder_level"] for side in sides))
     require(coverage["deep_multiorder_states"] > 0, "no both-sided populated state demonstrates deeper levels and same-price FIFO coverage")
+    validate_displayed_orders(summary["states"], rows)
     return rows, coverage
 
 

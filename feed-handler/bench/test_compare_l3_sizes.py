@@ -259,6 +259,7 @@ class SourceFrameSpacing(unittest.TestCase):
         import json
 
         from compare_l3 import LENGTHS
+        from identified_history import _export
 
         summary, inventory = self.deep_export()
         first, = summary["states"]
@@ -277,9 +278,43 @@ class SourceFrameSpacing(unittest.TestCase):
                 manifest.write_text(json.dumps(summary))
                 orders.write_bytes(inventory + after)
                 read_export(orders, manifest)
+                _export(manifest.read_bytes(), orders.read_bytes())
             orders.write_bytes(inventory + swapped)
             with self.assertRaisesRegex(ValueError, "displayed orders"):
                 read_export(orders, manifest)
+            with self.subTest(reader="history"), self.assertRaisesRegex(ValueError, "displayed orders"):
+                _export(manifest.read_bytes(), orders.read_bytes())
+
+            # A trade sampled for another symbol still accounts for frame 9.
+            empty = dict(orders=0, levels=0, shares=0, best_price4=None)
+            other = dict(first, state_id=2, symbol="OTHER", locate=2, source=source,
+                         bid=empty, ask=empty, exported_orders=0)
+            for observed in (False, True):
+                start = end if observed else 288 + 2 + LENGTHS["U"]
+                last = dict(source, sequence=10, timestamp_ns=12, frame_offset=start,
+                            frame_end_offset=start + 2 + LENGTHS["P"])
+                states = [first, other] if observed else [first]
+                index = len(states) + 1
+                states.append(dict(first, state_id=index, source=last))
+                summary.update(scanned_messages=10, input_bytes=last["frame_end_offset"],
+                               consumed_prefix_bytes=last["frame_end_offset"], states=states)
+                manifest.write_text(json.dumps(summary))
+                if not observed:
+                    orders.write_bytes(inventory + replaced)
+                    read_export(orders, manifest)
+                    _export(manifest.read_bytes(), orders.read_bytes())
+                    continue
+                for book in (following, swapped):
+                    orders.write_bytes(inventory + b"".join(
+                        b"3" + row[1:] for row in book.splitlines(keepends=True)))
+                    if book == following:
+                        read_export(orders, manifest)
+                        _export(manifest.read_bytes(), orders.read_bytes())
+                    else:
+                        with self.subTest(reader="file"), self.assertRaisesRegex(ValueError, "displayed orders"):
+                            read_export(orders, manifest)
+                        with self.subTest(reader="blob"), self.assertRaisesRegex(ValueError, "displayed orders"):
+                            _export(manifest.read_bytes(), orders.read_bytes())
 
     def test_inventory_changes_fit_between_requested_frames(self):
         import json
