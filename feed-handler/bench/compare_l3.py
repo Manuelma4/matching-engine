@@ -390,8 +390,30 @@ def fits_replacement(rows, before, after, size):
     return valid_move(first, last) or valid_move(last, first)
 
 
+def fits_reduction(rows, before, old_size, after, size, kind):
+    """One execution, cancellation or deletion affects at most one live order."""
+    if old_size - size not in (0, 1):
+        return False
+    skipped = reduced = False
+    for i in range(size):
+        current = rows[after + i]
+        old = rows[before + i + skipped]
+        if old_size > size and not skipped and old["reference"] != current["reference"]:
+            # The removed order may also be last, in which case every
+            # surviving row matches without a skip. FIFO ranks can shift.
+            skipped = True
+            old = rows[before + i + 1]
+        if any(old[key] != current[key] for key in ("reference", "side", "price4")):
+            return False
+        if current["shares"] != old["shares"]:
+            if kind == "D" or old_size != size or reduced or current["shares"] > old["shares"]:
+                return False
+            reduced = True
+    return True
+
+
 def validate_displayed_orders(states, rows):
-    """Check complete books across non-book runs and adjacent replacements."""
+    """Check complete books across non-book runs and adjacent order updates."""
     last_book = {}
     offset = last_sequence = epoch = 0
     for state in states:
@@ -415,6 +437,10 @@ def validate_displayed_orders(states, rows):
             _, start, old_size, _ = prior
             require(size == old_size and fits_replacement(rows, start, offset, size),
                     "displayed orders cannot result from a single replacement")
+        elif prior and source["type"] in ("E", "C", "X", "D") and prior[3] + 1 == sequence:
+            _, start, old_size, _ = prior
+            require(fits_reduction(rows, start, old_size, offset, size, source["type"]),
+                    "displayed orders cannot result from a single reduction")
         last_book[state["symbol"]] = (epoch, offset, size, sequence)
         offset += size
 

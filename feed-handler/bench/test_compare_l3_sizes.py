@@ -358,6 +358,48 @@ class SourceFrameSpacing(unittest.TestCase):
                 read_export(orders, manifest)
                 _export(manifest.read_bytes(), orders.read_bytes())
 
+    def test_one_reduction_preserves_other_orders_and_priority(self):
+        import json
+
+        from compare_l3 import LENGTHS
+        from identified_history import _export
+
+        summary, inventory = self.deep_export()
+        first, = summary["states"]
+        with tempfile.TemporaryDirectory() as directory:
+            orders, manifest = Path(directory) / "orders.csv", Path(directory) / "summary.json"
+            for kind in ("X", "E", "C", "D"):
+                end = 288 + 2 + LENGTHS[kind]
+                source = dict(sequence=9, frame_offset=288, frame_end_offset=end,
+                              timestamp_ns=11, type=kind, body_bytes=LENGTHS[kind])
+                cases = [
+                    ([(1, 10), (2, 10)], True),   # Another symbol changed.
+                    ([(2, 10)], True),            # The survivor takes rank one.
+                    ([(1, 10)], True),
+                    ([(2, 10), (1, 10)], False),  # Same totals, reversed queue.
+                    ([(5, 10)], False),           # A reduction cannot add a reference.
+                ]
+                if kind != "D":
+                    cases.extend([([(1, 8), (2, 10)], True), ([(1, 9), (2, 9)], False)])
+                for queue, valid in cases:
+                    bid = dict(first["bid"], orders=len(queue) + 1, shares=10 + sum(q for _, q in queue))
+                    second = dict(first, state_id=2, source=source, bid=bid, exported_orders=len(queue) + 2)
+                    summary.update(scanned_messages=9, input_bytes=end, consumed_prefix_bytes=end,
+                                   states=[first, second])
+                    manifest.write_text(json.dumps(summary))
+                    rows = [f"2,B,10000,{rank},{ref},{q}" for rank, (ref, q) in enumerate(queue, 1)]
+                    rows.extend(["2,B,9950,1,3,10", "2,S,10100,1,4,10"])
+                    orders.write_bytes(inventory + ("\n".join(rows) + "\n").encode())
+                    with self.subTest(kind=kind, queue=queue):
+                        if valid:
+                            read_export(orders, manifest)
+                            _export(manifest.read_bytes(), orders.read_bytes())
+                        else:
+                            with self.assertRaisesRegex(ValueError, "reduction"):
+                                read_export(orders, manifest)
+                            with self.assertRaisesRegex(ValueError, "reduction"):
+                                _export(manifest.read_bytes(), orders.read_bytes())
+
     def test_inventory_changes_fit_between_requested_frames(self):
         import json
 
