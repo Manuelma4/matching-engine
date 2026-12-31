@@ -438,6 +438,7 @@ def validate_displayed_orders(states, rows):
     last_book = {}
     offset = last_sequence = epoch = 0
     update = None
+    claimed = False
     for state in states:
         source = state["source"]
         sequence = source["sequence"]
@@ -450,26 +451,31 @@ def validate_displayed_orders(states, rows):
             if source["type"] in ("A", "F", "E", "C", "X", "D", "U"):
                 epoch += 1
                 update = source["type"]
+                claimed = False
             last_sequence = sequence
         prior = last_book.get(state["symbol"])
         size = state["exported_orders"]
-        if prior and prior[0] == epoch:
-            _, start, old_size = prior
-            require(size == old_size and all(
-                rows[start + i][key] == rows[offset + i][key]
+        if prior and (prior[0] == epoch or (prior[0] + 1 == epoch and update is not None)):
+            previous_epoch, start, old_size = prior
+            changed = size != old_size or any(
+                rows[start + i][key] != rows[offset + i][key]
                 for i in range(size) for key in ORDER_HEADER[1:]
-            ), "non-book message changed displayed orders")
-        elif prior and prior[0] + 1 == epoch and update is not None:
-            _, start, old_size = prior
-            if update in ("A", "F"):
-                require(fits_addition(rows, start, old_size, offset, size),
-                        "displayed orders cannot result from a single addition")
-            elif update == "U":
-                require(size == old_size and fits_replacement(rows, start, offset, size),
-                        "displayed orders cannot result from a single replacement")
-            else:
-                require(fits_reduction(rows, start, old_size, offset, size, update),
-                        "displayed orders cannot result from a single reduction")
+            )
+            if changed:
+                require(previous_epoch != epoch, "non-book message changed displayed orders")
+                # One update belongs to one symbol, even when the next
+                # observation of a second symbol arrives several prints later.
+                require(not claimed, "one book update changed multiple symbols")
+                claimed = True
+                if update in ("A", "F"):
+                    require(fits_addition(rows, start, old_size, offset, size),
+                            "displayed orders cannot result from a single addition")
+                elif update == "U":
+                    require(size == old_size and fits_replacement(rows, start, offset, size),
+                            "displayed orders cannot result from a single replacement")
+                else:
+                    require(fits_reduction(rows, start, old_size, offset, size, update),
+                            "displayed orders cannot result from a single reduction")
         last_book[state["symbol"]] = (epoch, offset, size)
         offset += size
 

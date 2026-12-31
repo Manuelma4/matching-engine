@@ -357,6 +357,50 @@ class SourceFrameSpacing(unittest.TestCase):
                             with self.assertRaisesRegex(ValueError, "displayed orders"):
                                 _export(manifest.read_bytes(), orders.read_bytes())
 
+    def test_two_symbols_cannot_claim_the_same_replacement(self):
+        import json
+
+        from compare_l3 import LENGTHS
+        from identified_history import _export
+
+        summary, inventory = self.deep_export()
+        first, = summary["states"]
+        other = dict(first, state_id=2, symbol="OTHER", locate=2, exported_orders=1,
+                     bid=dict(orders=1, levels=1, shares=10, best_price4=10000),
+                     ask=dict(orders=0, levels=0, shares=0, best_price4=None))
+        initial = inventory + b"2,B,10000,1,5,10\n"
+        with tempfile.TemporaryDirectory() as directory:
+            orders, manifest = Path(directory) / "orders.csv", Path(directory) / "summary.json"
+            for mode in ("same", "trade", "second", "gap"):
+                seq = 10 if mode == "gap" else 9
+                start = 288 + (2 + LENGTHS["U"] if mode == "gap" else 0)
+                end = start + 2 + LENGTHS["U"]
+                update = dict(sequence=seq, frame_offset=start, frame_end_offset=end,
+                              timestamp_ns=11, type="U", body_bytes=LENGTHS["U"])
+                last = update
+                if mode in ("trade", "second"):
+                    kind = "P" if mode == "trade" else "U"
+                    last = dict(sequence=10, frame_offset=end, frame_end_offset=end + 2 + LENGTHS[kind],
+                                timestamp_ns=12, type=kind, body_bytes=LENGTHS[kind])
+                summary.update(scanned_messages=last["sequence"], input_bytes=last["frame_end_offset"],
+                               consumed_prefix_bytes=last["frame_end_offset"],
+                               states=[first, other, dict(first, state_id=3, source=update),
+                                       dict(other, state_id=4, source=last)])
+                manifest.write_text(json.dumps(summary))
+                for a, b in ((2, 5), (6, 5), (2, 7), (6, 7)):
+                    book = (f"3,B,10000,1,1,10\n3,B,10000,2,{a},10\n3,B,9950,1,3,10\n"
+                            f"3,S,10100,1,4,10\n4,B,10000,1,{b},10\n")
+                    orders.write_bytes(initial + book.encode())
+                    with self.subTest(mode=mode, refs=(a, b)):
+                        if mode in ("same", "trade") and (a, b) == (6, 7):
+                            with self.assertRaisesRegex(ValueError, "multiple symbols"):
+                                read_export(orders, manifest)
+                            with self.assertRaisesRegex(ValueError, "multiple symbols"):
+                                _export(manifest.read_bytes(), orders.read_bytes())
+                        else:
+                            read_export(orders, manifest)
+                            _export(manifest.read_bytes(), orders.read_bytes())
+
     def test_replacement_joins_the_tail_and_preserves_survivors(self):
         import json
 
