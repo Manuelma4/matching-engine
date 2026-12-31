@@ -316,6 +316,47 @@ class SourceFrameSpacing(unittest.TestCase):
                         with self.subTest(reader="blob"), self.assertRaisesRegex(ValueError, "displayed orders"):
                             _export(manifest.read_bytes(), orders.read_bytes())
 
+    def test_single_book_update_surrounded_by_observed_trades(self):
+        import json
+
+        from compare_l3 import LENGTHS
+        from identified_history import _export
+
+        summary, inventory = self.deep_export()
+        first, = summary["states"]
+        empty = dict(orders=0, levels=0, shares=0, best_price4=None)
+        with tempfile.TemporaryDirectory() as directory:
+            orders, manifest = Path(directory) / "orders.csv", Path(directory) / "summary.json"
+            for kinds in ("PU", "UP", "PUP", "PAP", "PXP", "UUP"):
+                states = [first]
+                offset = 288
+                for index, kind in enumerate(kinds, 2):
+                    end = offset + 2 + LENGTHS[kind]
+                    source = dict(sequence=index + 7, frame_offset=offset, frame_end_offset=end,
+                                  timestamp_ns=index + 9, type=kind, body_bytes=LENGTHS[kind])
+                    state = dict(first, state_id=index, source=source)
+                    if index <= len(kinds):
+                        state.update(symbol="OTHER", locate=2, bid=empty, ask=empty, exported_orders=0)
+                    states.append(state)
+                    offset = end
+                summary.update(scanned_messages=source["sequence"], input_bytes=end,
+                               consumed_prefix_bytes=end, states=states)
+                manifest.write_text(json.dumps(summary))
+                for refs in ((1, 2), (5, 2)):
+                    # Replacing 1 by 5 leaves 2 first. A second U could move 2 back.
+                    book = [f"{index},B,10000,{rank},{ref},10" for rank, ref in enumerate(refs, 1)]
+                    book.extend([f"{index},B,9950,1,3,10", f"{index},S,10100,1,4,10"])
+                    orders.write_bytes(inventory + ("\n".join(book) + "\n").encode())
+                    with self.subTest(kinds=kinds, refs=refs):
+                        if refs == (1, 2) or kinds == "UUP":
+                            read_export(orders, manifest)
+                            _export(manifest.read_bytes(), orders.read_bytes())
+                        else:
+                            with self.assertRaisesRegex(ValueError, "displayed orders"):
+                                read_export(orders, manifest)
+                            with self.assertRaisesRegex(ValueError, "displayed orders"):
+                                _export(manifest.read_bytes(), orders.read_bytes())
+
     def test_replacement_joins_the_tail_and_preserves_survivors(self):
         import json
 

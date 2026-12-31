@@ -434,39 +434,43 @@ def fits_reduction(rows, before, old_size, after, size, kind):
 
 
 def validate_displayed_orders(states, rows):
-    """Check complete books across non-book runs and adjacent order updates."""
+    """Check complete books across runs with at most one observed book update."""
     last_book = {}
     offset = last_sequence = epoch = 0
+    update = None
     for state in states:
         source = state["source"]
         sequence = source["sequence"]
-        # One frame may be sampled for several symbols. A missing frame
-        # could have changed the book, even if the next observed trade cannot.
+        # Count each frame once across all sampled symbols. A gap breaks
+        # the proof even if every visible message is a trade print.
         if sequence != last_sequence:
-            if sequence != last_sequence + 1 or source["type"] in ("A", "F", "E", "C", "X", "D", "U"):
+            if sequence != last_sequence + 1:
                 epoch += 1
+                update = None
+            if source["type"] in ("A", "F", "E", "C", "X", "D", "U"):
+                epoch += 1
+                update = source["type"]
             last_sequence = sequence
         prior = last_book.get(state["symbol"])
         size = state["exported_orders"]
         if prior and prior[0] == epoch:
-            _, start, old_size, _ = prior
+            _, start, old_size = prior
             require(size == old_size and all(
                 rows[start + i][key] == rows[offset + i][key]
                 for i in range(size) for key in ORDER_HEADER[1:]
             ), "non-book message changed displayed orders")
-        elif prior and source["type"] in ("A", "F") and prior[3] + 1 == sequence:
-            _, start, old_size, _ = prior
-            require(fits_addition(rows, start, old_size, offset, size),
-                    "displayed orders cannot result from a single addition")
-        elif prior and source["type"] == "U" and prior[3] + 1 == sequence:
-            _, start, old_size, _ = prior
-            require(size == old_size and fits_replacement(rows, start, offset, size),
-                    "displayed orders cannot result from a single replacement")
-        elif prior and source["type"] in ("E", "C", "X", "D") and prior[3] + 1 == sequence:
-            _, start, old_size, _ = prior
-            require(fits_reduction(rows, start, old_size, offset, size, source["type"]),
-                    "displayed orders cannot result from a single reduction")
-        last_book[state["symbol"]] = (epoch, offset, size, sequence)
+        elif prior and prior[0] + 1 == epoch and update is not None:
+            _, start, old_size = prior
+            if update in ("A", "F"):
+                require(fits_addition(rows, start, old_size, offset, size),
+                        "displayed orders cannot result from a single addition")
+            elif update == "U":
+                require(size == old_size and fits_replacement(rows, start, offset, size),
+                        "displayed orders cannot result from a single replacement")
+            else:
+                require(fits_reduction(rows, start, old_size, offset, size, update),
+                        "displayed orders cannot result from a single reduction")
+        last_book[state["symbol"]] = (epoch, offset, size)
         offset += size
 
 
