@@ -436,6 +436,7 @@ def fits_reduction(rows, before, old_size, after, size, kind):
 def validate_displayed_orders(states, rows):
     """Check complete books across runs with at most one observed book update."""
     last_book = {}
+    owners, prior_owners = {}, {}
     offset = last_sequence = epoch = 0
     update = None
     claimed = False
@@ -448,10 +449,12 @@ def validate_displayed_orders(states, rows):
             if sequence != last_sequence + 1:
                 epoch += 1
                 update = None
+                owners, prior_owners = {}, {}
             if source["type"] in ("A", "F", "E", "C", "X", "D", "U"):
                 epoch += 1
                 update = source["type"]
                 claimed = False
+                prior_owners, owners = owners, {}
             last_sequence = sequence
         prior = last_book.get(state["symbol"])
         size = state["exported_orders"]
@@ -476,6 +479,13 @@ def validate_displayed_orders(states, rows):
                 else:
                     require(fits_reduction(rows, start, old_size, offset, size, update),
                             "displayed orders cannot result from a single reduction")
+        # A reference must leave one book and enter the other. Even a U
+        # only updates one symbol. Trade prints do not advance this window.
+        for i in range(offset, offset + size):
+            ref = rows[i]["reference"]
+            owner = owners.setdefault(ref, state["symbol"])
+            require(owner == state["symbol"] and prior_owners.get(ref, owner) == owner,
+                    "live reference changed symbols without two book updates")
         last_book[state["symbol"]] = (epoch, offset, size)
         offset += size
 

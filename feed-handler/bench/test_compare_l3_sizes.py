@@ -357,6 +357,48 @@ class SourceFrameSpacing(unittest.TestCase):
                             with self.assertRaisesRegex(ValueError, "displayed orders"):
                                 _export(manifest.read_bytes(), orders.read_bytes())
 
+    def test_live_reference_cannot_switch_symbols_in_one_update(self):
+        import json
+
+        from compare_l3 import LENGTHS
+        from identified_history import _export
+
+        summary, inventory = self.deep_export()
+        first, = summary["states"]
+        empty = dict(orders=0, levels=0, shares=0, best_price4=None)
+        with tempfile.TemporaryDirectory() as directory:
+            orders, manifest = Path(directory) / "orders.csv", Path(directory) / "summary.json"
+            for kinds in ("P", "X", "PUP", "DA", "DAP"):
+                states = [first]
+                offset = 288
+                for index, kind in enumerate(kinds, 2):
+                    end = offset + 2 + LENGTHS[kind]
+                    source = dict(sequence=index + 7, frame_offset=offset, frame_end_offset=end,
+                                  timestamp_ns=index + 9, type=kind, body_bytes=LENGTHS[kind])
+                    states.append(dict(first, state_id=index, symbol="THIRD", locate=3, source=source,
+                                       bid=empty, ask=empty, exported_orders=0))
+                    offset = end
+                states[-1].update(symbol="OTHER", locate=2, exported_orders=1,
+                                  bid=dict(orders=1, levels=1, shares=10, best_price4=10000))
+                if kinds == "DAP":
+                    # Omit the delete and add. The gap prevents inferring ownership.
+                    index = 2
+                    states = [first, dict(states[-1], state_id=index)]
+                summary.update(scanned_messages=source["sequence"], input_bytes=end,
+                               consumed_prefix_bytes=end, states=states)
+                manifest.write_text(json.dumps(summary))
+                for ref in (2, 5):
+                    orders.write_bytes(inventory + f"{index},B,10000,1,{ref},10\n".encode())
+                    with self.subTest(kinds=kinds, ref=ref):
+                        if ref == 2 and kinds in ("P", "X", "PUP"):
+                            with self.assertRaisesRegex(ValueError, "changed symbols"):
+                                read_export(orders, manifest)
+                            with self.assertRaisesRegex(ValueError, "changed symbols"):
+                                _export(manifest.read_bytes(), orders.read_bytes())
+                        else:
+                            read_export(orders, manifest)
+                            _export(manifest.read_bytes(), orders.read_bytes())
+
     def test_two_symbols_cannot_claim_the_same_replacement(self):
         import json
 
