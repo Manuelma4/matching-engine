@@ -390,6 +390,27 @@ def fits_replacement(rows, before, after, size):
     return valid_move(first, last) or valid_move(last, first)
 
 
+def fits_addition(rows, before, old_size, after, size):
+    """One A or F can append one order at the tail of its price level."""
+    if size - old_size not in (0, 1):
+        return False
+    added = False
+    for i in range(old_size):
+        old = rows[before + i]
+        current = rows[after + i + added]
+        if size > old_size and not added and old["reference"] != current["reference"]:
+            # The next survivor must start a different price level.
+            added = True
+            current = rows[after + i + 1]
+            if current["fifo_rank"] != 1:
+                return False
+        if any(old[key] != current[key] for key in ORDER_HEADER[1:]):
+            return False
+    # An insertion at the end needs no skip. Equal books are also valid
+    # when the message concerns another symbol.
+    return True
+
+
 def fits_reduction(rows, before, old_size, after, size, kind):
     """One execution, cancellation or deletion affects at most one live order."""
     if old_size - size not in (0, 1):
@@ -433,6 +454,10 @@ def validate_displayed_orders(states, rows):
                 rows[start + i][key] == rows[offset + i][key]
                 for i in range(size) for key in ORDER_HEADER[1:]
             ), "non-book message changed displayed orders")
+        elif prior and source["type"] in ("A", "F") and prior[3] + 1 == sequence:
+            _, start, old_size, _ = prior
+            require(fits_addition(rows, start, old_size, offset, size),
+                    "displayed orders cannot result from a single addition")
         elif prior and source["type"] == "U" and prior[3] + 1 == sequence:
             _, start, old_size, _ = prior
             require(size == old_size and fits_replacement(rows, start, offset, size),
