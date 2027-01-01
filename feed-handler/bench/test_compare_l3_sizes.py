@@ -357,7 +357,7 @@ class SourceFrameSpacing(unittest.TestCase):
                             with self.assertRaisesRegex(ValueError, "displayed orders"):
                                 _export(manifest.read_bytes(), orders.read_bytes())
 
-    def test_live_reference_cannot_switch_symbols_in_one_update(self):
+    def test_live_reference_needs_departure_before_arrival_on_another_symbol(self):
         import json
 
         from compare_l3 import LENGTHS
@@ -368,7 +368,7 @@ class SourceFrameSpacing(unittest.TestCase):
         empty = dict(orders=0, levels=0, shares=0, best_price4=None)
         with tempfile.TemporaryDirectory() as directory:
             orders, manifest = Path(directory) / "orders.csv", Path(directory) / "summary.json"
-            for kinds in ("P", "X", "PUP", "DA", "DAP"):
+            for kinds in ("P", "X", "PUP", "AA", "XX", "AD", "FPX", "AU", "UD", "DA", "XPF", "UU", "DAP"):
                 states = [first]
                 offset = 288
                 for index, kind in enumerate(kinds, 2):
@@ -390,7 +390,7 @@ class SourceFrameSpacing(unittest.TestCase):
                 for ref in (2, 5):
                     orders.write_bytes(inventory + f"{index},B,10000,1,{ref},10\n".encode())
                     with self.subTest(kinds=kinds, ref=ref):
-                        if ref == 2 and kinds in ("P", "X", "PUP"):
+                        if ref == 2 and kinds not in ("DA", "XPF", "UU", "DAP"):
                             with self.assertRaisesRegex(ValueError, "changed symbols"):
                                 read_export(orders, manifest)
                             with self.assertRaisesRegex(ValueError, "changed symbols"):
