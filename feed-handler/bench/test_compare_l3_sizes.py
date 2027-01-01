@@ -368,7 +368,9 @@ class SourceFrameSpacing(unittest.TestCase):
         empty = dict(orders=0, levels=0, shares=0, best_price4=None)
         with tempfile.TemporaryDirectory() as directory:
             orders, manifest = Path(directory) / "orders.csv", Path(directory) / "summary.json"
-            for kinds in ("P", "X", "PUP", "AA", "XX", "AD", "FPX", "AU", "UD", "DA", "XPF", "UU", "DAP"):
+            single = ("DA", "XPF", "UU", "DDA", "DAA", "DAAD", "UDU")
+            double = ("DDAA", "DADA", "UUUU", "DUDU", "DAP")
+            for kinds in ("P", "X", "PUP", "AA", "XX", "AD", "FPX", "AU", "UD", *single, *double):
                 states = [first]
                 offset = 288
                 for index, kind in enumerate(kinds, 2):
@@ -378,8 +380,8 @@ class SourceFrameSpacing(unittest.TestCase):
                     states.append(dict(first, state_id=index, symbol="THIRD", locate=3, source=source,
                                        bid=empty, ask=empty, exported_orders=0))
                     offset = end
-                states[-1].update(symbol="OTHER", locate=2, exported_orders=1,
-                                  bid=dict(orders=1, levels=1, shares=10, best_price4=10000))
+                states[-1].update(symbol="OTHER", locate=2, exported_orders=2,
+                                  bid=dict(orders=2, levels=1, shares=20, best_price4=10000))
                 if kinds == "DAP":
                     # Omit the delete and add. The gap prevents inferring ownership.
                     index = 2
@@ -387,10 +389,12 @@ class SourceFrameSpacing(unittest.TestCase):
                 summary.update(scanned_messages=source["sequence"], input_bytes=end,
                                consumed_prefix_bytes=end, states=states)
                 manifest.write_text(json.dumps(summary))
-                for ref in (2, 5):
-                    orders.write_bytes(inventory + f"{index},B,10000,1,{ref},10\n".encode())
-                    with self.subTest(kinds=kinds, ref=ref):
-                        if ref == 2 and kinds not in ("DA", "XPF", "UU", "DAP"):
+                for needed, refs in enumerate(((5, 6), (2, 5), (1, 2))):
+                    book = "".join(f"{index},B,10000,{rank},{ref},10\n" for rank, ref in enumerate(refs, 1))
+                    orders.write_bytes(inventory + book.encode())
+                    with self.subTest(kinds=kinds, refs=refs):
+                        capacity = 2 if kinds in double else int(kinds in single)
+                        if needed > capacity:
                             with self.assertRaisesRegex(ValueError, "changed symbols"):
                                 read_export(orders, manifest)
                             with self.assertRaisesRegex(ValueError, "changed symbols"):

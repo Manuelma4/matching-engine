@@ -433,11 +433,35 @@ def fits_reduction(rows, before, old_size, after, size, kind):
     return True
 
 
+def fits_symbol_transfers(sightings, updates):
+    """Can distinct frames explain every transfer into one sampled book?"""
+    # Each departure is from another symbol, so even a replacement cannot
+    # serve as both an exit and an entry for these transfers.
+    count = len(sightings)
+    if 2 * count > len(updates):
+        return False
+    sightings.sort()
+    # For each possible number of exits, keep the most entries completed.
+    # Earlier sightings can always leave first. Iterate backwards so a U
+    # cannot consume the exit it just created. MAX_STATES bounds both axes.
+    entries = [0] + [-1] * count
+    for sequence, kind in updates:
+        for exits in range(count, -1, -1):
+            arrived = entries[exits]
+            if arrived < 0:
+                continue
+            if kind in ("A", "F", "U") and arrived < exits:
+                entries[exits] = arrived + 1
+            if kind not in ("A", "F") and exits < count and sightings[exits] < sequence:
+                entries[exits + 1] = max(entries[exits + 1], arrived)
+    return entries[count] == count
+
+
 def validate_displayed_orders(states, rows):
     """Check complete books across runs with at most one observed book update."""
     last_book = {}
     owners = {}
-    last_exit = exit_before_entry = 0
+    updates = []
     offset = last_sequence = epoch = 0
     update = None
     claimed = False
@@ -451,17 +475,12 @@ def validate_displayed_orders(states, rows):
                 epoch += 1
                 update = None
                 owners.clear()
-                last_exit = exit_before_entry = 0
+                updates.clear()
             if source["type"] in ("A", "F", "E", "C", "X", "D", "U"):
                 epoch += 1
                 update = source["type"]
                 claimed = False
-                # A replacement can play either role but cannot move a
-                # reference between symbols in the same frame.
-                if update in ("A", "F", "U"):
-                    exit_before_entry = last_exit
-                if update in ("E", "C", "X", "D", "U"):
-                    last_exit = sequence
+                updates.append((sequence, update))
             last_sequence = sequence
         prior = last_book.get(state["symbol"])
         size = state["exported_orders"]
@@ -489,13 +508,16 @@ def validate_displayed_orders(states, rows):
         # Reuse on another symbol needs an exit after the last sighting
         # and a later entry, even across several updates and trade prints.
         sighting = (state["symbol"], sequence)
+        transfers = []
         for i in range(offset, offset + size):
             ref = rows[i]["reference"]
             previous = owners.get(ref)
             if previous is not None and previous[0] != state["symbol"]:
-                require(previous[1] < exit_before_entry,
-                        "live reference changed symbols without an exit followed by an entry")
+                transfers.append(previous[1])
             owners[ref] = sighting
+        if transfers:
+            require(fits_symbol_transfers(transfers, updates),
+                    "live references changed symbols without distinct exits and entries")
         last_book[state["symbol"]] = (epoch, offset, size)
         offset += size
 
