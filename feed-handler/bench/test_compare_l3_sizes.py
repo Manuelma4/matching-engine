@@ -403,6 +403,65 @@ class SourceFrameSpacing(unittest.TestCase):
                             read_export(orders, manifest)
                             _export(manifest.read_bytes(), orders.read_bytes())
 
+    def test_shared_departures_across_sampled_destinations(self):
+        import json
+
+        from compare_l3 import LENGTHS
+        from identified_history import _export
+
+        summary, inventory = self.deep_export()
+        first, = summary["states"]
+        empty = dict(orders=0, levels=0, shares=0, best_price4=None)
+        bid = dict(orders=1, levels=1, shares=10, best_price4=10000)
+        with tempfile.TemporaryDirectory() as directory:
+            orders, manifest = Path(directory) / "orders.csv", Path(directory) / "summary.json"
+            for kinds in ("DA", "DAP", "UU", "DAA", "DDAA", "DADA", "UUUU"):
+                states = [first]
+                offset = 288
+                for index, kind in enumerate(kinds, 2):
+                    end = offset + 2 + LENGTHS[kind]
+                    source = dict(sequence=index + 7, frame_offset=offset, frame_end_offset=end,
+                                  timestamp_ns=index + 9, type=kind, body_bytes=LENGTHS[kind])
+                    states.append(dict(first, state_id=index, symbol="THIRD", locate=3, source=source,
+                                       bid=empty, ask=empty, exported_orders=0))
+                    offset = end
+                # The two destinations may be sampled on the same frame
+                # or with a non-book trade between their observations.
+                other = index - 1 if kinds == "DAP" else index
+                states[other - 1].update(symbol="OTHER", locate=2, bid=bid, exported_orders=1)
+                states.append(dict(first, state_id=index + 1, symbol="FOURTH", locate=4, source=source,
+                                   bid=bid, ask=empty, exported_orders=1))
+                summary.update(scanned_messages=source["sequence"], input_bytes=end,
+                               consumed_prefix_bytes=end, states=states)
+                manifest.write_text(json.dumps(summary))
+                orders.write_bytes(inventory + f"{other},B,10000,1,1,10\n{index + 1},B,10000,1,2,10\n".encode())
+                with self.subTest(kinds=kinds):
+                    if len(kinds) < 4:
+                        with self.assertRaisesRegex(ValueError, "changed symbols"):
+                            read_export(orders, manifest)
+                        with self.assertRaisesRegex(ValueError, "changed symbols"):
+                            _export(manifest.read_bytes(), orders.read_bytes())
+                    else:
+                        read_export(orders, manifest)
+                        _export(manifest.read_bytes(), orders.read_bytes())
+
+    def test_arrivals_from_different_books_cannot_reuse_an_old_add(self):
+        from compare_l3 import validate_displayed_orders
+
+        def sample(symbol, sequence, kind, size=1):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type=kind), exported_orders=size)
+
+        # Both references move into C, but the first has left by the
+        # second sample. The two intervening deletes cannot add ref 2.
+        states = [sample("A", 8, "A"), sample("B", 8, "A"), sample("D", 9, "D", 0),
+                  sample("C", 10, "A"), sample("D", 11, "D", 0), sample("D", 12, "D", 0)]
+        rows = [dict(reference=ref) for ref in (1, 2, 1, 2)]
+        with self.assertRaisesRegex(ValueError, "changed symbols"):
+            validate_displayed_orders(states + [sample("C", 12, "D")], rows)
+        validate_displayed_orders(states + [sample("C", 13, "A")], rows)
+        # A missing frame can hide the add.
+        validate_displayed_orders(states + [sample("C", 14, "P")], rows)
+
     def test_two_symbols_cannot_claim_the_same_replacement(self):
         import json
 

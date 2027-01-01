@@ -434,9 +434,9 @@ def fits_reduction(rows, before, old_size, after, size, kind):
 
 
 def fits_symbol_transfers(sightings, updates):
-    """Can distinct frames explain every transfer into one sampled book?"""
-    # Each departure is from another symbol, so even a replacement cannot
-    # serve as both an exit and an entry for these transfers.
+    """Can distinct frames explain transfers sharing an origin or a destination?"""
+    # A replacement stays on one symbol. It cannot cover both roles
+    # when all exits share a book or when all entries share a book.
     count = len(sightings)
     if 2 * count > len(updates):
         return False
@@ -461,6 +461,8 @@ def validate_displayed_orders(states, rows):
     """Check complete books across runs with at most one observed book update."""
     last_book = {}
     owners = {}
+    departures = {}
+    arrivals = {}
     updates = []
     offset = last_sequence = epoch = 0
     update = None
@@ -475,6 +477,8 @@ def validate_displayed_orders(states, rows):
                 epoch += 1
                 update = None
                 owners.clear()
+                departures.clear()
+                arrivals.clear()
                 updates.clear()
             if source["type"] in ("A", "F", "E", "C", "X", "D", "U"):
                 epoch += 1
@@ -508,15 +512,21 @@ def validate_displayed_orders(states, rows):
         # Reuse on another symbol needs an exit after the last sighting
         # and a later entry, even across several updates and trade prints.
         sighting = (state["symbol"], sequence)
-        transfers = []
+        origins = set()
         for i in range(offset, offset + size):
             ref = rows[i]["reference"]
             previous = owners.get(ref)
             if previous is not None and previous[0] != state["symbol"]:
-                transfers.append(previous[1])
+                origin, last_seen = previous
+                origins.add(origin)
+                departures.setdefault(origin, []).append(last_seen)
+                arrivals.setdefault(state["symbol"], []).append(last_seen)
             owners[ref] = sighting
-        if transfers:
-            require(fits_symbol_transfers(transfers, updates),
+        if origins:
+            # Separate samples must not spend the same exit or entry
+            # twice. Check only the books that gained a transfer.
+            require(fits_symbol_transfers(arrivals[state["symbol"]], updates)
+                    and all(fits_symbol_transfers(departures[symbol], updates) for symbol in origins),
                     "live references changed symbols without distinct exits and entries")
         last_book[state["symbol"]] = (epoch, offset, size)
         offset += size
