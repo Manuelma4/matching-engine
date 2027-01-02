@@ -462,6 +462,26 @@ class SourceFrameSpacing(unittest.TestCase):
         # A missing frame can hide the add.
         validate_displayed_orders(states + [sample("C", 14, "P")], rows)
 
+    def test_fixed_role_updates_need_only_one_sighting_check_per_exit(self):
+        from compare_l3 import fits_symbol_transfers
+
+        class Sightings(list):
+            reads = 0
+
+            def __getitem__(self, index):
+                self.reads += 1
+                return super().__getitem__(index)
+
+        seen = Sightings(reversed(range(64)))
+        updates = list(enumerate("DF" * 64, 1))
+        self.assertTrue(fits_symbol_transfers(seen, updates))
+        self.assertLessEqual(seen.reads, 64)
+        # An exit on the sighting frame is too early. Replacements can
+        # fill either role, but the same frame cannot fill both.
+        self.assertFalse(fits_symbol_transfers([1], [(1, "D"), (2, "A")]))
+        self.assertTrue(fits_symbol_transfers([0, 0], list(enumerate("DUUA", 1))))
+        self.assertFalse(fits_symbol_transfers([0, 0], list(enumerate("ADUU", 1))))
+
     def test_independent_symbol_transfers_still_share_the_feed(self):
         from compare_l3 import validate_displayed_orders
 

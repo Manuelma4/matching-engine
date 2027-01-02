@@ -441,6 +441,20 @@ def fits_symbol_transfers(sightings, updates):
     if 2 * count > len(updates):
         return False
     sightings.sort()
+    # Without replacements each frame has one role. Taking the first
+    # eligible exit and the first subsequent entry can only leave more
+    # choices for later sightings. A U needs the full assignment below.
+    exited = arrived = 0
+    for sequence, kind in updates:
+        if kind == "U":
+            break
+        if kind in ("A", "F"):
+            if arrived < exited:
+                arrived += 1
+        elif exited < count and sightings[exited] < sequence:
+            exited += 1
+    else:
+        return arrived == count
     # For each possible number of exits, keep the most entries completed.
     # Earlier sightings can always leave first. Iterate backwards so a U
     # cannot consume the exit it just created. MAX_STATES bounds both axes.
