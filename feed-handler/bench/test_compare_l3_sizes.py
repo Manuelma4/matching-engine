@@ -462,6 +462,27 @@ class SourceFrameSpacing(unittest.TestCase):
         # A missing frame can hide the add.
         validate_displayed_orders(states + [sample("C", 14, "P")], rows)
 
+    def test_independent_symbol_transfers_still_share_the_feed(self):
+        from compare_l3 import validate_displayed_orders
+
+        def sample(symbol, sequence, kind, size=1):
+            return dict(symbol=symbol, source=dict(sequence=sequence, type=kind), exported_orders=size)
+
+        rows = [dict(reference=ref) for ref in (1, 2, 1, 2)]
+        for kinds in ("DA", "DAP", "DDA", "DAA", "UU", "DADA", "DDAA", "UUUU"):
+            states = [sample("A", 8, "D"), sample("B", 8, "D")]
+            for seq, kind in enumerate(kinds, 9):
+                states.append(sample("OTHER", seq, kind, 0))
+            states.extend([sample("C", seq, kind), sample("D", seq, kind)])
+            with self.subTest(kinds=kinds):
+                if len(kinds) < 4:
+                    with self.assertRaisesRegex(ValueError, "changed symbols"):
+                        validate_displayed_orders(states, rows)
+                else:
+                    validate_displayed_orders(states, rows)
+                # The missing interval breaks the chain of evidence.
+                validate_displayed_orders(states[:2] + states[-2:], rows)
+
     def test_two_symbols_cannot_claim_the_same_replacement(self):
         import json
 

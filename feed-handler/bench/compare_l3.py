@@ -463,6 +463,7 @@ def validate_displayed_orders(states, rows):
     owners = {}
     departures = {}
     arrivals = {}
+    transfers = exits = capacity = 0
     updates = []
     offset = last_sequence = epoch = 0
     update = None
@@ -473,18 +474,28 @@ def validate_displayed_orders(states, rows):
         # Count each frame once across all sampled symbols. A gap breaks
         # the proof even if every visible message is a trade print.
         if sequence != last_sequence:
-            if sequence != last_sequence + 1:
+            continuous = last_sequence != 0 and sequence == last_sequence + 1
+            if not continuous:
                 epoch += 1
                 update = None
                 owners.clear()
                 departures.clear()
                 arrivals.clear()
+                transfers = exits = capacity = 0
                 updates.clear()
             if source["type"] in ("A", "F", "E", "C", "X", "D", "U"):
                 epoch += 1
                 update = source["type"]
                 claimed = False
                 updates.append((sequence, update))
+                # All symbols share one feed. Count an entry only after a
+                # possible exit. A replacement may then free another ref.
+                if continuous:
+                    if update in ("A", "F", "U") and exits:
+                        capacity += 1
+                        exits -= 1
+                    if update not in ("A", "F"):
+                        exits += 1
             last_sequence = sequence
         prior = last_book.get(state["symbol"])
         size = state["exported_orders"]
@@ -518,6 +529,7 @@ def validate_displayed_orders(states, rows):
             previous = owners.get(ref)
             if previous is not None and previous[0] != state["symbol"]:
                 origin, last_seen = previous
+                transfers += 1
                 origins.add(origin)
                 departures.setdefault(origin, []).append(last_seen)
                 arrivals.setdefault(state["symbol"], []).append(last_seen)
@@ -525,7 +537,8 @@ def validate_displayed_orders(states, rows):
         if origins:
             # Separate samples must not spend the same exit or entry
             # twice. Check only the books that gained a transfer.
-            require(fits_symbol_transfers(arrivals[state["symbol"]], updates)
+            require(transfers <= capacity
+                    and fits_symbol_transfers(arrivals[state["symbol"]], updates)
                     and all(fits_symbol_transfers(departures[symbol], updates) for symbol in origins),
                     "live references changed symbols without distinct exits and entries")
         last_book[state["symbol"]] = (epoch, offset, size)
