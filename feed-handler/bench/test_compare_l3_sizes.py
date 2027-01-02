@@ -482,6 +482,22 @@ class SourceFrameSpacing(unittest.TestCase):
         self.assertTrue(fits_symbol_transfers([0, 0], list(enumerate("DUUA", 1))))
         self.assertFalse(fits_symbol_transfers([0, 0], list(enumerate("ADUU", 1))))
 
+    def test_replacement_shares_a_frame_only_at_a_common_symbol(self):
+        from compare_l3 import validate_displayed_orders
+
+        def sample(symbol, seq, kind, size=1):
+            return dict(symbol=symbol, source=dict(sequence=seq, type=kind), exported_orders=size)
+
+        rows = [dict(reference=ref) for ref in (1, 2, 1, 2)]
+        start = [sample("A", 8, "P"), sample("B", 8, "P")]
+        updates = [sample("OTHER", 9, "D", 0), sample("OTHER", 10, "U", 0)]
+        # The replacement in B can remove 2 while bringing in 1.
+        validate_displayed_orders(start + updates + [sample("B", 11, "A"), sample("C", 11, "A")], rows)
+        separate = [sample("C", 11, "A"), sample("D", 11, "A")]
+        validate_displayed_orders(start + updates[:1] + separate, rows)
+        with self.assertRaisesRegex(ValueError, "changed symbols"):
+            validate_displayed_orders(start + updates + separate, rows)
+
     def test_independent_symbol_transfers_still_share_the_feed(self):
         from compare_l3 import validate_displayed_orders
 

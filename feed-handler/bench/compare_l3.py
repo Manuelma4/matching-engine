@@ -477,7 +477,7 @@ def validate_displayed_orders(states, rows):
     owners = {}
     departures = {}
     arrivals = {}
-    transfers = exits = capacity = 0
+    transfers = exits = capacity = frames = replacements = shared = 0
     updates = []
     offset = last_sequence = epoch = 0
     update = None
@@ -495,7 +495,7 @@ def validate_displayed_orders(states, rows):
                 owners.clear()
                 departures.clear()
                 arrivals.clear()
-                transfers = exits = capacity = 0
+                transfers = exits = capacity = frames = replacements = shared = 0
                 updates.clear()
             if source["type"] in ("A", "F", "E", "C", "X", "D", "U"):
                 epoch += 1
@@ -505,6 +505,8 @@ def validate_displayed_orders(states, rows):
                 # All symbols share one feed. Count an entry only after a
                 # possible exit. A replacement may then free another ref.
                 if continuous:
+                    frames += 1
+                    replacements += update == "U"
                     if update in ("A", "F", "U") and exits:
                         capacity += 1
                         exits -= 1
@@ -545,13 +547,20 @@ def validate_displayed_orders(states, rows):
                 origin, last_seen = previous
                 transfers += 1
                 origins.add(origin)
-                departures.setdefault(origin, []).append(last_seen)
-                arrivals.setdefault(state["symbol"], []).append(last_seen)
+                # A U can supply both an entry and an exit only on the
+                # same book. Track the sum of min(in, out) across books.
+                outgoing = departures.setdefault(origin, [])
+                incoming = arrivals.setdefault(state["symbol"], [])
+                shared += len(outgoing) < len(arrivals.get(origin, ()))
+                shared += len(incoming) < len(departures.get(state["symbol"], ()))
+                outgoing.append(last_seen)
+                incoming.append(last_seen)
             owners[ref] = sighting
         if origins:
             # Separate samples must not spend the same exit or entry
             # twice. Check only the books that gained a transfer.
             require(transfers <= capacity
+                    and 2 * transfers <= frames + min(replacements, shared)
                     and fits_symbol_transfers(arrivals[state["symbol"]], updates)
                     and all(fits_symbol_transfers(departures[symbol], updates) for symbol in origins),
                     "live references changed symbols without distinct exits and entries")
